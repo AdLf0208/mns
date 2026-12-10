@@ -14,9 +14,9 @@ that library type. The only native code is the `/mns status` readout.
 | class · tier · kind · role | `content` · `data` · `mech` · `core`, priority P1 (ledger row `pending`) |
 | licence | **LGPL-3.0-only — rank 1 (copyleft, publishable with source)** |
 | upstream repo | `https://github.com/FinnSetchell/MoogsNetherStructures2`, shallow clone at HEAD `12b36fc` ("Get Nether Structures 3.2.0 ready for release"; the jar's 3.1.1 data is the same tree — `mega_fortress.json` byte-identical between jar and HEAD, sampled). Clone deleted after recording (below); the jar stays in `ports/_shared/licence-cache/` as evidence |
-| pins | Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, game 26.3, `api = "0.2"`, `package_format` 6, version `0.1.0` |
-| package | `mns.hmod` — 803 entries, 3,928,285 B, SHA-256 `e711862af6e26df680dc1cd0db6183049f4ee41973861e139bdf5447d399e97f` (built twice in one lease, byte-identical) |
-| in-game | **PASS** at `11cd443`: shrine/sword/small_arena placed with exact template signature counts; unmodded control refuses; `SELFTEST=structure` fails as required |
+| pins | Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, game 26.3, `api = "0.2"`, `package_format` 6, version `0.1.1` (slice 2) |
+| package | `mns.hmod` — 803 entries, 3,929,572 B, SHA-256 `defe074e5c2afdb8c07edebdfffed30856ff27b2f81acb4cb30dfe9cf0f46e80` (built twice in one lease, byte-identical). Slice 1's 0.1.0 was `e711862a…e97f` (3,928,285 B) |
+| in-game | **PASS** at `11cd443`: shrine/sword/small_arena placed with exact template signature counts; unmodded control refuses; `SELFTEST=structure` fails as required. Slice 2 adds: all 8 placed small_arena spawners name a mob from the carried `small_arena_spawners` union in `SpawnData`, and the `mns:medium_house` houses barrel rolls items wholly inside the carried `mns:chests/houses` union |
 
 ## Licence evidence (read from the artefacts)
 
@@ -110,6 +110,32 @@ classification tests instead (below).
    correct upstream behaviour, not a defect; the harness places at land
    sites and says why. (Recorded because the first e2e leg failed exactly
    there: `Failed to place structure`.)
+3. **Placed spawners lost their block entity at the pin** (slice 2,
+   measured in game). The pin's `horizon:spawner_mobs` processor replaces
+   the spawner's whole block-entity NBT with one holding
+   `SpawnData`/`SpawnPotentials` but no `id`
+   (`crates/horizon-world/src/worldgen/structure/processor.rs:1291`,
+   `SpawnerMobs::nbt` at :656–676), and the live loader refuses a block
+   entity without an id (`crates/horizon-client/src/save.rs:1102,1116`
+   `decode_block_entity_for_block`), so every structure-placed spawner
+   arrived with no block entity: `data get block … SpawnData` answered
+   "The target block is not a block entity" for all 8 small_arena
+   spawners, while a natural cave-spider dungeon spawner in the same
+   search box read back `{entity: {id: "minecraft:cave_spider"}}` — the
+   differential that separates the processor from chunk loading
+   (reproduced with the player teleported next to each spawner;
+   `evidence/mns/repin-11cd443/slice2-spawner-prefix.log`).
+   **Port fix:** `tools/apply_patches.py` patch 2 appends, after every
+   `horizon:spawner_mobs` in the 11 carried lists, a `minecraft:rule`
+   (`blockstate_match` on `minecraft:spawner`) whose `horizon:edit`
+   modifier merges `id: minecraft:mob_spawner` into the block entity;
+   the mob pick, weights and fields stay the pin processor's. Red first:
+   `SPAWNER CHECK:FAIL … 11 processor lists` exit 1
+   (`spawner-patch-red.log`); green after. Bumped 0.1.0 → 0.1.1. A user
+   sees arena/house spawners that actually spawn their mobs instead of
+   inert spawner blocks. Worth an upstream report (the pin defect is in
+   `SpawnerMobs::nbt` vs `decode_block_entity_for_block`); not filed —
+   the orchestrator files upstream reports.
 
 ## The port (files)
 
@@ -121,7 +147,7 @@ classification tests instead (below).
 | `data/mns/…`, `assets/mns/…` | the carry (796 files) + chain patch |
 | `LICENSE`, `LICENSE-NOTICE.md` | LGPL-3.0-only attribution (package carries both) |
 | `tools/inventory.py` | jar census → evidence `inventory.json` |
-| `tools/apply_patches.py --check` | chain rename (red→green above) |
+| `tools/apply_patches.py --check` | chain rename + spawner id-restore rule (red→green above) |
 | `tools/verify_content.py` | jar-vs-carried fidelity: types, 1.65× sets, pool locations, processor census, palette ids vs 26.3 tables, chain absence, jar hash |
 | `tools/check.sh` | the ladder in one lease (below) |
 | `tools/e2e.sh` | the in-game leg (below) |
@@ -201,30 +227,82 @@ No screenshot was taken (headless legs; no visual claim). Gates:
 | `when_replacing` alternate spread | not ported | carry `rules_lost` ×1; preset off by default upstream |
 | 168 pools / 307 versioned elements | tested (static) | every location resolves to a packaged template |
 | 476 templates | tested (static + 3 in game) | palette ids vs 26.3 tables; chain patch red→green |
-| spawner_randomizing ×11, pillar ×9, trial ×2, vault ×2 processors | carried; static census | carried forms counted in `verify_content.py`; in-game spawner-NBT readback pending (next slice) |
+| spawner_randomizing ×11 processors | **tested** (small_arena in game) | all 8 placed small_arena spawners name `SpawnData` mobs in the carried union {zombified_piglin 5, magma_cube 3, skeleton 2} (slice-2 leg F); the id-restore rule (defect 3) is applied to all 11 lists and census-checked (`SPAWNER CHECK:PASS`, rule count 4→15) |
+| pillar ×9 processors | carried; static census | `horizon:pillar` forms counted in `verify_content.py`; no in-game pillar readback yet |
+| trial_spawner ×2, vault ×2 processors | carried; static census | rule+`horizon:edit` forms counted; in-game trial/vault BE readback is the next slice |
 | vanilla_loot_swap ×6 | not ported | no-op while its preset is off (jar default) |
 | equip_armor_stand ×1 | **blocked(no-moogs-surface\|moogs_structures:equip_armor_stand_processor)** | carry `processors_dropped` ×1; symbol absent at the pin |
-| 34 loot tables | carried | upgraded shapes; in-game chest roll pending (next slice) |
+| 34 loot tables | **tested** (houses in game) | the `mns:medium_house` houses barrel (template [7,5,7]) rolled 8 stacks wholly inside the carried 24-item `mns:chests/houses` union (slice-2 leg G); the other 33 tables are carried in upgraded shapes and census-checked |
 | 5 biome tags, 7 lang keys | carried | — |
 | no_basalt/no_delta library tags | not ported | carry `outside/`; basalt-delta avoidance unexpressed |
 | `spawn_overrides` (mega_fortress, warped_house) | not ported | engine ignores the field for mod structures |
 
+### Slice 2 — spawner + loot readback (0.1.1)
+
+**Expectations stated before playing** (from the carried data;
+`tools/e2e.sh` header): `mns:small_arena_spawners`
+(`data/mns/worldgen/processor_list/small_arena_spawners.json`) is one
+`horizon:spawner_mobs` with weighted mobs zombified_piglin 5, magma_cube 3,
+skeleton 2, fields max_nearby 4 / delays 250–900 / spawn_count 3 /
+required_player_range 16 / spawn_range 4. The middle and front templates
+carry 6 + 2 spawner block entities with placeholder
+`SpawnData{entity:{}}`. The `mns:medium_house` template selected at 26.3
+(`1_21_5/houses/medium_house_1`) holds a **barrel** at [7,5,7] with
+`LootTable mns:chests/houses` and a chest at [10,6,7] with
+`mns:chests/uncommon`; the houses table's union is 24 items (rolls
+1 + uniform 3–4 + 1 + 1; the two `minecraft:empty` entries roll nothing).
+
+Ladder (`tools/check.sh`, one slot lease with `BUILD_LOCAL=1` scoped to
+that lease only — slice 1's precedent, the remote runner cannot resolve
+the port-relative script path; every other step ran through the slot
+registry normally): unit **6 passed**, clippy `-D warnings` clean, fmt
+clean, package built twice byte-identical (**0.1.1, 3,929,572 B,
+`defe074e…e80`**), `check` exit 0, `fits` → `11cd443  made for`,
+`CHAIN CHECK:PASS` + `SPAWNER CHECK:PASS`, `VERIFY:PASS …
+processors={'horizon:pillar': 9, 'horizon:spawner_mobs': 11,
+'minecraft:rule': 15} …`
+(`evidence/mns/repin-11cd443/sdk-test-slice2.log`).
+
+In game (launcher build at 11cd443, seed 20261105, headless, no
+`BUILD_LOCAL`): the pre-fix package failed leg F exactly as defect 3
+describes (8 placed spawners "not a block entity", natural cave_spider
+fine — `slice2-spawner-prefix.log`). On 0.1.1:
+
+| leg | result |
+|---|---|
+| modded (`e2e-launcher.log`) | **PASS + `E2E EXIT:0`** — slice-1 legs green same run (shrine gold 0→**10**, sword gilded 0→**79**, arena stairs 0→**190**); F: spawner count before = **0**, all **8** placed arena spawners name `SpawnData` mobs in the union (skeleton, magma_cube ×2, zombified_piglin ×5; first match `-117 73 3 minecraft:skeleton`); G: chest/barrel counts before = **0/0** at 224,64,0 (256 and 320 refused `Failed to place structure`), houses barrel at `226 74 -2` reads `LootTable "mns:chests/houses"`, interact+`ctl container` rolled **8 stacks** (diamond_shovel 1, leather 1, snout_armor_trim_smithing_template 1, leather 1, golden_axe 1, crimson_roots 1, crimson_roots 2, crying_obsidian 1) wholly inside the 24-item union; in-script unmodded control refuses shrine/small_arena/medium_house with 0 placed |
+| control (`e2e-launcher-control.log`, GAME=control) | **FAIL + `E2E EXIT:1`** — `There is no structure with type "mns:shrine"` |
+| selftest (`e2e-launcher-selftest.log`, `SELFTEST=structure`) | **FAIL + `E2E EXIT:1`** — inverts F: `SELFTEST: spawner at -117 73 3 minecraft:skeleton is in the expected union, so the assertion is alive` |
+
+Harness facts worth keeping: the houses container is a **barrel**, not a
+chest (search both); its template neighbours are mostly solid, so the
+interact loop only stands where `ctl block` proves the feet/head cells
+are air (the winning offset was `0 0 2`; naive tp into the house leaves
+the player ~8 blocks away and `interact` refuses out-of-reach).
+`ctl hello` still prints release `0.1.0` on the modded game while the
+exported package is 0.1.1 (`~/.cache/horizon-e2e/11cd443/mns/horizon-native-mods/mns/horizon-mod.toml`);
+the in-game behaviour (legs F/G) is the evidence the 0.1.1 bytes ran.
+No screenshot was taken (headless legs; no visual claim). Gates:
+`check-slice.py mns --strict` and `check-e2e-logs.py mns --strict`
+(the `mns` form) — see the slice report for the exits.
+
 ## Next slice
 
-**Family:** the processor/loot in-game readback — place `mns:small_arena`
-(its pieces carry `mns:small_arena_spawners`) and a chest-bearing house
-(`mns:medium_house` or `mns:warped_house`), then read back one spawner's
-`SpawnData` mob id (from `horizon:spawner_mobs`) and roll one chest's loot
-table, asserting the parsed values.
-**Exact gap line:** coverage rows "spawner_randomizing ×11 … in-game
-spawner-NBT readback pending (next slice)" and "34 loot tables … in-game
-chest roll pending (next slice)".
-**Why it fits the tier:** `data` tier — the assertions read data the carry
-already wrote; no new code surface.
-**In-game assertion:** after `ctl command "place structure mns:small_arena
--128 64 0"` and tp to the anchor, `ctl command "data get block <spawner> SpawnData"`
-must name one of `minecraft:zombified_piglin|magma_cube|skeleton` (the
-processor's weighted mobs); and after placing `mns:medium_house`,
-`ctl container <chest>` must return ≥1 stack rolled from
-`mns:chests/houses` — each with its before=0 control and a
+**Family:** trial-spawner/vault processor readback — place
+`mns:dragon_arena` (its `dragon_arena/c2` template holds 3 vaults and 1
+trial spawner; `head` and `r1` hold trial spawners) and read back one
+trial spawner's block entity.
+**Exact gap line:** coverage row "trial_spawner ×2, vault ×2 processors |
+carried; static census | rule+`horizon:edit` forms counted; in-game
+trial/vault BE readback is the next slice".
+**Why it fits the tier:** `data` tier — the assertions read data the
+carry already wrote (`minecraft:rule` + `horizon:edit` with
+`normal_config`/`ominous_config`); no new code surface.
+**In-game assertion:** after `ctl command "place structure
+mns:dragon_arena <land site>"` (anchor-aware like slice 1: counts scan
+anchor and anchor+32), `ctl command "data get block <trial_spawner>
+normal_config"` must name the carried config id from
+`dragon_arena_pillars.json` (`mns:dragon_arena/normal`), and a vault's
+`data get block … config` must name its loot table — each with
+before=0 at the site, the unmodded refusal, and a
 `SELFTEST=structure`-style inverted leg.
