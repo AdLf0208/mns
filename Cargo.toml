@@ -1,0 +1,19 @@
+[package]
+# Port of MoogsNetherStructures-universal-1.21-3.1.1 (FinnDog, Phantax;
+# LGPL-3.0-only), Minecraft Java 1.21.1 NeoForge; the port targets Horizon 26.3 at
+# the pin in horizon-mod.toml. Clean-room data carry plus a status readout
+# (notes.md); publishable under LGPL-3.0-only with this source.
+#
+# Cargo's name and version are not the mod's identity: horizon-mod.toml is.
+name = "mns"
+version = "0.1.0"
+edition = "2024"
+license = "LGPL-3.0-only"
+description = "Moog's Nether Structures for Horizon: 52 carried Nether structures on the vanilla jigsaw route"
+publish = false
+
+[dependencies]
+# The pinned SDK's API crate, fetched into .horizon/sdk/ by any `cargo horizon-mod` command (the
+# launcher builds against its own copy of the same build). Any other registry dependency must be
+# pinned with `horizon-launcher native-lock .` before building.
+horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
