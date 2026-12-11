@@ -46,6 +46,22 @@ keeps the exact carried config values, so the patch replaces each string
 `data/mns/trial_spawner/<path>.json`. The saved block entity then carries
 the config inline instead of by registry reference (the pin has no route
 for a mod-namespaced reference); gameplay values are identical.
+
+Patch 4 (slice 6): cap a carried structure's jigsaw `size` (depth) at 20.
+Measured in game at the pin: `mns:mega_fortress` (jar `size` 128, widened by
+the moogs library's own structure type) refused `/place structure` at every
+one of 13 chunks (probe-mega2-slice6.log: `Failed to place structure`, 0
+blocks placed). Root cause in the pin decode
+(`crates/horizon-world/src/worldgen/structure/start.rs`
+`jigsaw_reach_in_range`): a `minecraft:jigsaw` definition whose depth is
+outside `0..=20` (vanilla `JigsawStructure`'s codec bound) decodes to
+`StructureKind::Unsupported("minecraft:jigsaw")`, and `generate` returns
+None for it before the piece-limited assembler ever runs — the carry mapped
+the library type onto `minecraft:jigsaw` but kept the library's 128. The
+patch caps any carried jigsaw depth above 20 at 20, the deepest layout the
+pin can assemble (the betterfortresses precedent: jar 46 -> 20). Semantic
+difference: the fortress is shallower than the jar's depth-128 layout; the
+start piece, pools, processors and the 128-block max distance are unchanged.
 """
 
 from __future__ import annotations
@@ -57,7 +73,11 @@ from pathlib import Path
 
 PORT = Path(__file__).resolve().parent.parent
 STRUCTURES = PORT / "data" / "mns" / "structure"
+STRUCTURE_DEFS = PORT / "data" / "mns" / "worldgen" / "structure"
 PROCESSORS = PORT / "data" / "mns" / "worldgen" / "processor_list"
+# Vanilla `JigsawStructure`'s codec bound on depth (`size`), applied by the
+# pin decode before the piece-limited assembler (`jigsaw_reach_in_range`).
+MAX_JIGSAW_DEPTH = 20
 CHAIN = b"\x00\x0fminecraft:chain"
 IRON_CHAIN = b"\x00\x14minecraft:iron_chain"
 
@@ -79,6 +99,27 @@ SPAWNER_ID_RESTORE = {
         }
     ],
 }
+
+
+def uncapped_depths() -> list[tuple[Path, int]]:
+    """(definition, jar depth) pairs above the pin's jigsaw depth bound."""
+    bad = []
+    for path in sorted(STRUCTURE_DEFS.glob("*.json")):
+        doc = json.loads(path.read_text())
+        size = doc.get("size")
+        if isinstance(size, int) and size > MAX_JIGSAW_DEPTH:
+            bad.append((path, size))
+    return bad
+
+
+def patch_depths() -> int:
+    patched = 0
+    for path, _jar_depth in uncapped_depths():
+        doc = json.loads(path.read_text())
+        doc["size"] = MAX_JIGSAW_DEPTH
+        path.write_text(json.dumps(doc, indent=2) + "\n")
+        patched += 1
+    return patched
 
 
 def patch(path: Path) -> bool:
@@ -193,6 +234,7 @@ def main() -> int:
                 patched += 1
     missing = spawner_lists_missing_restore()
     trial_bad = trial_refs_not_inlined()
+    depth_bad = uncapped_depths()
     if check:
         bad = False
         if remaining:
@@ -231,9 +273,24 @@ def main() -> int:
                 "TRIAL CHECK:PASS every trial config in rule edit data is "
                 "inlined from its carried registry file"
             )
+        if depth_bad:
+            print(
+                f"DEPTH CHECK:FAIL {len(depth_bad)} structure(s) carry a "
+                f"jigsaw depth above {MAX_JIGSAW_DEPTH} (the pin decodes "
+                "depth outside 0..=20 to Unsupported and places nothing)"
+            )
+            for path, jar_depth in depth_bad:
+                print(f"  {path.relative_to(PORT)} size={jar_depth}")
+            bad = True
+        else:
+            print(
+                f"DEPTH CHECK:PASS every carried jigsaw depth is <= "
+                f"{MAX_JIGSAW_DEPTH}"
+            )
         return 1 if bad else 0
     patched += patch_spawner_lists()
     patched += patch_trial_lists()
+    patched += patch_depths()
     print(f"patched {patched} templates/lists")
     return 0
 
