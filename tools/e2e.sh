@@ -51,9 +51,46 @@
 # requested y (the betterdungeons/mns slice-1 lesson), so counts and
 # find-block searches run at the anchor height and above it.
 #
-# SELFTEST=structure inverts F (a spawner mob in the expected union must
-# fail the inverted assertion), which must fail: that proves the assertion
-# is alive. Headless: no screenshot oracle is claimed.
+# Slice-3 assertions (expected values derived from the carried data BEFORE
+# playing; see notes.md "Slice 3 expectations"):
+#  H. Trial-spawner/vault BE readback: the carried processor list
+#     `mns:dragon_arena_pillars`
+#     (data/mns/worldgen/processor_list/dragon_arena_pillars.json) is the
+#     carry's form of the library's trial_spawner/vault
+#     randomizing processors: `minecraft:rule` + `horizon:edit` rules that
+#     set trial-spawner `normal_config`/`ominous_config` from the carried
+#     configs (data/mns/trial_spawner/dragon_arena/{normal,ominous}.json)
+#     and vault `config.loot_table` to `mns:vaults/dragon_arena/main`
+#     (normal: key minecraft:trial_key) or
+#     `mns:vaults/dragon_arena/main_ominous` (ominous:
+#     minecraft:ominous_trial_key) for every facing/ominous/state
+#     combination. The templates the 26.3 pools select ship trial-spawner
+#     BEs with only a placeholder `spawn_data{entity:{}}` (no config at
+#     all: measured in head/r1/c2 palettes).
+#     Measured pin behaviour (slice 3, probe-trial-be-slice3.log): a
+#     *string* config id the pin's trial-config registry does not know is
+#     dropped at block-entity load (that registry is loaded only from the
+#     prepared vanilla root, never from a mod overlay), while an inline
+#     config compound persists. Patch 3 in tools/apply_patches.py
+#     therefore inlines the carried configs into the rule edit data, so
+#     the assertion fingerprints the INLINE normal config by values only
+#     the carried dragon normal config has: `simultaneous_mobs: 3.0f`
+#     (3.0 in normal.json; default 1) and its loot eject
+#     `mns:spawners/dragon_arena/trial_reward_key` — neither can appear in
+#     a placeholder BE. The c2 vaults (2 normal + 1 ominous in
+#     1_21_5/dragon_arena/c2) read back their config loot tables (the
+#     template BEs already carry them and the pin vault BE keeps them).
+#     Before placement trial_spawner and vault counts at the dragon site
+#     must be 0. The head piece (the start piece) alone holds 1 trial
+#     spawner (template [42,2,22] of 48x41x47), so the readback searches
+#     the anchor, anchor+32 and a +/-64 grid around the anchor
+#     (anchor-aware like slices 1/2).
+#
+# SELFTEST=structure inverts H (a trial spawner whose inline
+# normal_config fingerprints the carried dragon config must fail the
+# inverted assertion), which must fail: that proves the assertion is
+# alive. (Slice 2 inverted F the same way; the inversion now sits on the
+# newest readback.) Headless: no screenshot oracle is claimed.
 #
 #   GAME=$CONTROL_GAME tools/e2e.sh          # control leg: must FAIL (EXIT:1)
 #   SELFTEST=structure tools/e2e.sh          # inverted assertion: must FAIL (EXIT:1)
@@ -75,6 +112,13 @@ SOCK=${SOCK:-${E2E_TMP:-$HOME/.cache/horizon-e2e/scratch}/mns-$LEG.sock}
 # Slice-2 expected unions (derived from the carried data, stated in the
 # header before any play).
 EXPECTED_MOBS="minecraft:zombified_piglin minecraft:magma_cube minecraft:skeleton"
+# Slice-3 expected inline-config fingerprints (from the carried
+# data/mns/trial_spawner/dragon_arena/{normal,ominous}.json, stated above;
+# patch 3 inlines them because the pin drops mod string config ids).
+EXPECTED_TRIAL_NORMAL="mns:spawners/dragon_arena/trial_reward_key"
+EXPECTED_TRIAL_OMINOUS="mns:spawners/dragon_arena/trial_reward_key_ominous"
+EXPECTED_VAULT_MAIN="mns:vaults/dragon_arena/main"
+EXPECTED_VAULT_OMINOUS="mns:vaults/dragon_arena/main_ominous"
 HOUSES_UNION="minecraft:ancient_debris minecraft:arrow minecraft:cooked_porkchop minecraft:crimson_fungus minecraft:crimson_nylium minecraft:crimson_roots minecraft:crying_obsidian minecraft:diamond_pickaxe minecraft:diamond_shovel minecraft:gilded_blackstone minecraft:glowstone minecraft:gold_block minecraft:gold_nugget minecraft:golden_apple minecraft:golden_axe minecraft:golden_carrot minecraft:leather minecraft:netherite_scrap minecraft:netherite_upgrade_smithing_template minecraft:porkchop minecraft:saddle minecraft:snout_armor_trim_smithing_template minecraft:soul_sand minecraft:string"
 
 for f in "$CTL" "$GAME"; do
@@ -194,6 +238,14 @@ echo "$FORCELOAD" | grep -q 'force loaded' || fail "the sites were not force-loa
 FORCELOAD2=$(ctl command "forceload add 176 -24 352 88" | jq -r '.chat | join("\n")')
 echo "$FORCELOAD2"
 echo "$FORCELOAD2" | grep -q 'force loaded' || fail "the house sites were not force-loaded"
+# Slice-3 dragon_arena candidates sit further east; load them too (two
+# calls: one 384x192 area is 325 chunks, over the 256-chunk cap, measured).
+FORCELOAD3=$(ctl command "forceload add 352 -96 736 0" | jq -r '.chat | join("\n")')
+echo "$FORCELOAD3"
+echo "$FORCELOAD3" | grep -q 'force loaded' || fail "the dragon_arena sites (south half) were not force-loaded"
+FORCELOAD4=$(ctl command "forceload add 352 0 736 96" | jq -r '.chat | join("\n")')
+echo "$FORCELOAD4"
+echo "$FORCELOAD4" | grep -q 'force loaded' || fail "the dragon_arena sites (north half) were not force-loaded"
 ctl wait 40 >/dev/null
 
 say "A. mns:shrine (size 1; 10 gold_block in its template)"
@@ -253,10 +305,8 @@ EOF
 echo "spawner readbacks in the expected union: $SPAWNER_MATCHES (first: ${SPAWNER_FIRST_MATCH:-none})"
 [ "$SPAWNER_MATCHES" -ge 1 ] \
     || fail "no placed spawner names an expected mob ($EXPECTED_MOBS) in its SpawnData; the horizon:spawner_mobs processor did not run or wrote a placeholder"
-if [ "$SELFTEST" = structure ]; then
-    say "selftest: the matching spawner must fail the inverted assertion"
-    fail "SELFTEST: spawner at $SPAWNER_FIRST_MATCH is in the expected union, so the assertion is alive"
-fi
+# The SELFTEST=structure inversion moved to slice-3 leg H below (it
+# inverts the trial-spawner normal_config readback there).
 
 say "D. /mns status"
 STATUS=$(ctl command "mns status" | jq -r '.chat | join("\n")')
@@ -373,6 +423,139 @@ for entry in $(printf '%s' "$CONTAINER_ITEMS" | tr ',' ' '); do
 done
 [ "$ITEMS_OK" = 1 ] || fail "the houses chest rolled an item outside the carried mns:chests/houses union: $CONTAINER_ITEMS"
 
+say "H. mns:dragon_arena trial-spawner/vault BE readback (dragon_arena_pillars processor)"
+echo "expected inline normal_config fingerprint: loot $EXPECTED_TRIAL_NORMAL + simultaneous_mobs: 3.0f (carried dragon normal.json)"
+echo "expected inline ominous_config fingerprint: loot $EXPECTED_TRIAL_OMINOUS + simultaneous_mobs: 4.0f (carried dragon ominous.json)"
+echo "expected vault loot tables: $EXPECTED_VAULT_MAIN (normal) / $EXPECTED_VAULT_OMINOUS (ominous)"
+DRAGON_ID=""
+DRAGON_AX= DRAGON_AY= DRAGON_AZ=
+DRAGON_SITE_X=512 DRAGON_SITE_Z=0
+for site in "512 0" "576 0" "448 0" "640 0" "512 64" "512 -64" "384 0" "704 0"; do
+    read -r dx0 dz0 <<< "$site"
+    BEFORE_TRIAL=$(scan_max "$dx0" 64 "$dz0" minecraft:trial_spawner)
+    BEFORE_VAULT=$(scan_max "$dx0" 64 "$dz0" minecraft:vault)
+    echo "candidate site $dx0 $dz0: before minecraft:trial_spawner=$BEFORE_TRIAL minecraft:vault=$BEFORE_VAULT"
+    { [ "$BEFORE_TRIAL" = 0 ] && [ "$BEFORE_VAULT" = 0 ]; } \
+        || { echo "site $dx0 $dz0 already has a trial spawner or vault; skipping"; continue; }
+    PLACED=$(ctl command "place structure mns:dragon_arena $dx0 64 $dz0" | jq -r '.chat | join("\n")')
+    echo "place mns:dragon_arena at $dx0 $dz0 reply: $PLACED"
+    if echo "$PLACED" | grep -q 'Generated structure "mns:dragon_arena"'; then
+        ANCHOR=$(echo "$PLACED" | grep -oE 'at -?[0-9]+, -?[0-9]+, -?[0-9]+' | head -1 | sed 's/at //; s/,//g')
+        read -r DRAGON_AX DRAGON_AY DRAGON_AZ <<< "$ANCHOR"
+        DRAGON_ID="$dx0 $dz0"
+        DRAGON_SITE_X=$dx0 DRAGON_SITE_Z=$dz0
+        echo "dragon_arena anchor: $ANCHOR"
+        break
+    fi
+    echo "site $dx0 $dz0 refused the placement; trying the next candidate"
+    ctl wait 20 >/dev/null
+done
+[ -n "$DRAGON_ID" ] || fail "mns:dragon_arena placed at no candidate site (every site refused or had a trial spawner/vault)"
+ctl wait 60 >/dev/null
+
+# Anchor-aware search: the head (start) piece holds 1 trial spawner within
+# its 48x41x47 bounds; the c2 piece (3 vaults + 1 trial spawner) attaches
+# by jigsaw, so search a +/-64 grid at the anchor, +16 and +32 heights.
+find_grid() {
+    local block=$1
+    local gx gy gz
+    for gx in -64 0 64; do
+        for gz in -64 0 64; do
+            for gy in 0 16 32; do
+                find_positions "$block" $((DRAGON_AX + gx)) $((DRAGON_AY + gy)) $((DRAGON_AZ + gz)) 48
+            done
+        done
+    done
+}
+TRIALS=$({ find_grid minecraft:trial_spawner; } | sort -u)
+echo "trial_spawner positions found near the dragon_arena anchor: $(echo "$TRIALS" | grep -c . || true)"
+echo "$TRIALS"
+[ -n "$TRIALS" ] || fail "no trial_spawner block exists after placing mns:dragon_arena near anchor $DRAGON_AX $DRAGON_AY $DRAGON_AZ"
+VAULTS=$({ find_grid minecraft:vault; } | sort -u)
+echo "vault positions found near the dragon_arena anchor: $(echo "$VAULTS" | grep -c . || true)"
+echo "$VAULTS"
+[ -n "$VAULTS" ] || fail "no vault block exists after placing mns:dragon_arena near anchor $DRAGON_AX $DRAGON_AY $DRAGON_AZ"
+
+TRIAL_MATCHES=0
+TRIAL_OMINOUS_MATCHES=0
+TRIAL_FIRST_MATCH=""
+while read -r tx ty tz; do
+    [ -n "$tx" ] || continue
+    ctl tp $((tx + 2)) $((ty + 1)) "$tz" >/dev/null
+    ctl wait 10 >/dev/null
+    NC=$(data_get "$tx" "$ty" "$tz" normal_config)
+    echo "trial_spawner at $tx $ty $tz normal_config: $NC"
+    WHOLE=""
+    if ! printf '%s' "$NC" | grep -q "$EXPECTED_TRIAL_NORMAL"; then
+        WHOLE=$(data_get "$tx" "$ty" "$tz")
+        echo "trial_spawner at $tx $ty $tz whole block data: $WHOLE"
+    fi
+    # Inline-config fingerprint: the carried dragon normal config's loot
+    # eject id plus its simultaneous_mobs value; a placeholder BE has
+    # neither (probe-trial-be-slice3.log pins the encode form).
+    if { printf '%s' "$NC" | grep -q "$EXPECTED_TRIAL_NORMAL" \
+        || printf '%s' "$WHOLE" | grep -q "$EXPECTED_TRIAL_NORMAL"; } \
+        && { printf '%s' "$NC" | grep -q "simultaneous_mobs: 3.0f" \
+        || printf '%s' "$WHOLE" | grep -q "simultaneous_mobs: 3.0f"; }; then
+        TRIAL_MATCHES=$((TRIAL_MATCHES + 1))
+        [ -n "$TRIAL_FIRST_MATCH" ] || TRIAL_FIRST_MATCH="$tx $ty $tz"
+        OC=$(data_get "$tx" "$ty" "$tz" ominous_config)
+        echo "trial_spawner at $tx $ty $tz ominous_config: $OC"
+        if { printf '%s' "$OC" | grep -q "$EXPECTED_TRIAL_OMINOUS" \
+            || printf '%s' "$WHOLE" | grep -q "$EXPECTED_TRIAL_OMINOUS"; } \
+            && { printf '%s' "$OC" | grep -q "simultaneous_mobs: 4.0f" \
+            || printf '%s' "$WHOLE" | grep -q "simultaneous_mobs: 4.0f"; }; then
+            TRIAL_OMINOUS_MATCHES=$((TRIAL_OMINOUS_MATCHES + 1))
+        fi
+    fi
+done <<EOF
+$TRIALS
+EOF
+echo "trial readbacks fingerprinting the inline normal_config (loot $EXPECTED_TRIAL_NORMAL + simultaneous_mobs 3.0f): $TRIAL_MATCHES (first: ${TRIAL_FIRST_MATCH:-none}); ominous (loot $EXPECTED_TRIAL_OMINOUS + simultaneous_mobs 4.0f): $TRIAL_OMINOUS_MATCHES"
+[ "$TRIAL_MATCHES" -ge 1 ] \
+    || fail "no placed trial spawner carries the inline dragon normal_config (loot $EXPECTED_TRIAL_NORMAL, simultaneous_mobs: 3.0f); the dragon_arena_pillars trial rule+edit processor did not run, its string config id was dropped at BE load, or it wrote a placeholder"
+[ "$TRIAL_OMINOUS_MATCHES" -ge 1 ] \
+    || fail "no placed trial spawner carries the inline dragon ominous_config (loot $EXPECTED_TRIAL_OMINOUS, simultaneous_mobs: 4.0f)"
+
+VAULT_MAIN_MATCHES=0
+VAULT_OMINOUS_MATCHES=0
+VAULT_FIRST_MATCH=""
+while read -r vx vy vz; do
+    [ -n "$vx" ] || continue
+    ctl tp $((vx + 2)) $((vy + 1)) "$vz" >/dev/null
+    ctl wait 10 >/dev/null
+    CFG=$(data_get "$vx" "$vy" "$vz" config)
+    LT=$(data_get "$vx" "$vy" "$vz" config.loot_table)
+    echo "vault at $vx $vy $vz config: $CFG"
+    echo "vault at $vx $vy $vz config.loot_table: $LT"
+    COMBINED="$CFG $LT"
+    if ! printf '%s' "$COMBINED" | grep -qE 'mns:vaults/dragon_arena/main(_ominous)?'; then
+        WHOLE=$(data_get "$vx" "$vy" "$vz")
+        echo "vault at $vx $vy $vz whole block data: $WHOLE"
+        COMBINED="$COMBINED $WHOLE"
+    fi
+    # Check the ominous id first: it contains the normal id as a prefix.
+    if printf '%s' "$COMBINED" | grep -q "$EXPECTED_VAULT_OMINOUS"; then
+        VAULT_OMINOUS_MATCHES=$((VAULT_OMINOUS_MATCHES + 1))
+        [ -n "$VAULT_FIRST_MATCH" ] || VAULT_FIRST_MATCH="$vx $vy $vz $EXPECTED_VAULT_OMINOUS"
+    elif printf '%s' "$COMBINED" | grep -q "$EXPECTED_VAULT_MAIN"; then
+        VAULT_MAIN_MATCHES=$((VAULT_MAIN_MATCHES + 1))
+        [ -n "$VAULT_FIRST_MATCH" ] || VAULT_FIRST_MATCH="$vx $vy $vz $EXPECTED_VAULT_MAIN"
+    fi
+done <<EOF
+$VAULTS
+EOF
+echo "vault readbacks naming loot_table $EXPECTED_VAULT_MAIN: $VAULT_MAIN_MATCHES; naming $EXPECTED_VAULT_OMINOUS: $VAULT_OMINOUS_MATCHES (first: ${VAULT_FIRST_MATCH:-none})"
+[ $((VAULT_MAIN_MATCHES + VAULT_OMINOUS_MATCHES)) -ge 1 ] \
+    || fail "no placed vault names loot_table $EXPECTED_VAULT_MAIN or $EXPECTED_VAULT_OMINOUS; the dragon_arena_pillars vault rule+edit processor did not run"
+[ "$VAULT_MAIN_MATCHES" -ge 1 ] \
+    || fail "no placed vault names the normal loot_table $EXPECTED_VAULT_MAIN (c2 carries 2 normal vaults)"
+
+if [ "$SELFTEST" = structure ]; then
+    say "selftest: the matching trial spawner must fail the inverted assertion"
+    fail "SELFTEST: trial_spawner at $TRIAL_FIRST_MATCH carries the inline dragon normal_config (loot $EXPECTED_TRIAL_NORMAL, simultaneous_mobs: 3.0f), so the assertion is alive"
+fi
+
 if [ "$GAME" = "$CONTROL_GAME" ]; then
     fail "the control game placed the structures (this leg must fail)"
 fi
@@ -415,6 +598,17 @@ echo "$WITHOUT_HOUSE" | grep -q 'There is no structure with type "mns:medium_hou
 WITHOUT_CHEST=$(scan_max 256 64 0 minecraft:chest)
 echo "without the package at the house site: minecraft:chest=$WITHOUT_CHEST"
 [ "$WITHOUT_CHEST" = 0 ] || fail "the control game placed $WITHOUT_CHEST chests"
+WITHOUT_DRAGON=$(ctl command "place structure mns:dragon_arena $DRAGON_SITE_X 64 $DRAGON_SITE_Z" \
+    | jq -r '.chat | join("\n")')
+echo "place dragon_arena without the package: $WITHOUT_DRAGON"
+echo "$WITHOUT_DRAGON" | grep -q 'There is no structure with type "mns:dragon_arena"' \
+    || fail "the control game placed dragon_arena: $WITHOUT_DRAGON"
+WITHOUT_TRIAL=$(scan_max "$DRAGON_SITE_X" 64 "$DRAGON_SITE_Z" minecraft:trial_spawner)
+echo "without the package at the dragon site: minecraft:trial_spawner=$WITHOUT_TRIAL"
+[ "$WITHOUT_TRIAL" = 0 ] || fail "the control game placed $WITHOUT_TRIAL trial spawners"
+WITHOUT_VAULT=$(scan_max "$DRAGON_SITE_X" 64 "$DRAGON_SITE_Z" minecraft:vault)
+echo "without the package at the dragon site: minecraft:vault=$WITHOUT_VAULT"
+[ "$WITHOUT_VAULT" = 0 ] || fail "the control game placed $WITHOUT_VAULT vaults"
 rm -rf "$SCRATCH2" || true
 
-echo "PASS: /place structure placed mns:shrine (>=5 gold_block from its 10), mns:sword (>=20 gilded_blackstone from its 79) and mns:small_arena (>=8 deepslate_brick_stairs from its middle piece) at their replied anchors; a placed small_arena spawner names SpawnData mob $SPAWNER_FIRST_MATCH (in the carried union: $EXPECTED_MOBS); the mns:medium_house houses chest at $HOUSES_CHEST rolled non-empty contents inside the carried mns:chests/houses union: $CONTAINER_ITEMS; /mns status names 52 structures and the blocked equip_armor_stand processor; the same Nightly without the package answers 'There is no structure with type \"mns:shrine\"' (and small_arena/medium_house) and places nothing"
+echo "PASS: /place structure placed mns:shrine (>=5 gold_block from its 10), mns:sword (>=20 gilded_blackstone from its 79) and mns:small_arena (>=8 deepslate_brick_stairs from its middle piece) at their replied anchors; a placed small_arena spawner names SpawnData mob $SPAWNER_FIRST_MATCH (in the carried union: $EXPECTED_MOBS); the mns:medium_house houses chest at $HOUSES_CHEST rolled non-empty contents inside the carried mns:chests/houses union: $CONTAINER_ITEMS; the placed mns:dragon_arena trial spawner at $TRIAL_FIRST_MATCH carries the inline dragon normal_config (loot $EXPECTED_TRIAL_NORMAL, simultaneous_mobs: 3.0f; ominous matches: $TRIAL_OMINOUS_MATCHES) and its vaults name loot_table $EXPECTED_VAULT_MAIN x$VAULT_MAIN_MATCHES / $EXPECTED_VAULT_OMINOUS x$VAULT_OMINOUS_MATCHES (first: $VAULT_FIRST_MATCH); /mns status names 52 structures and the blocked equip_armor_stand processor; the same Nightly without the package answers 'There is no structure with type \"mns:shrine\"' (and small_arena/medium_house/dragon_arena) and places nothing"

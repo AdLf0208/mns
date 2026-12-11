@@ -24,6 +24,28 @@ placed spawners lost their block entity entirely (`data get block`:
 read back fine. The rule runs after the spawner processor in the same list
 and merges only the id in; the mob pick, weights and fields stay the pin
 processor's.
+
+Patch 3 (slice 3): inline the trial-spawner configs in the carried
+`minecraft:rule` + `horizon:edit` processors (`dragon_arena_pillars`,
+`large_arena_pillars`). Measured in game at the pin: the processor does
+run, but the live trial-spawner block entity drops a *string* config id
+the pin's trial-config registry does not know
+(`crates/horizon-client/src/mobs/trial_spawner.rs` slot decode,
+:531-539: `registry(&id)?` -> `unwrap_or_default()`, and `save` then
+omits the slot), and that registry is loaded only from the prepared
+vanilla root (`world_rest.rs:164` `load_registry(root)`,
+`trial_spawner.rs:174-214` walks `<root>/data/<ns>/trial_spawner`), never
+from a mod package's data overlay — so `data get block ... normal_config`
+read back the template placeholder (`spawn_data:{entity:{}}`, no config)
+for every placed dragon_arena trial spawner, while the same merge with a
+vanilla id (`minecraft:trial_chamber/breeze/normal`) persisted and an
+inline compound persisted too (probe-trial-be-slice3.log). The inline
+form (`TrialConfig::decode` on a compound, `trial_spawner.rs:540-543`)
+keeps the exact carried config values, so the patch replaces each string
+`normal_config`/`ominous_config` in rule edit data with the contents of
+`data/mns/trial_spawner/<path>.json`. The saved block entity then carries
+the config inline instead of by registry reference (the pin has no route
+for a mod-namespaced reference); gameplay values are identical.
 """
 
 from __future__ import annotations
@@ -84,6 +106,62 @@ def spawner_lists_missing_restore() -> list[Path]:
     return missing
 
 
+TRIAL_CONFIG_KEYS = ("normal_config", "ominous_config")
+
+
+def inline_trial_config(config_id: str):
+    """The carried registry file for `mns:<path>`, as a dict, or None."""
+    if ":" not in config_id:
+        return None
+    ns, path = config_id.split(":", 1)
+    file = PORT / "data" / ns / "trial_spawner" / f"{path}.json"
+    if not file.exists():
+        return None
+    return json.loads(file.read_text())
+
+
+def trial_refs_not_inlined() -> list[tuple[Path, str]]:
+    """(list, config id) pairs whose rule edit data still names a trial
+    config by string id instead of carrying it inline (patch 3)."""
+    bad = []
+    for path in sorted(PROCESSORS.glob("*.json")):
+        processors = json.loads(path.read_text()).get("processors", [])
+        for proc in processors:
+            if proc.get("processor_type") != "minecraft:rule":
+                continue
+            for rule in proc.get("rules", []):
+                data = rule.get("block_entity_modifier", {}).get("data", {})
+                for key in TRIAL_CONFIG_KEYS:
+                    value = data.get(key)
+                    if isinstance(value, str):
+                        bad.append((path, value))
+    return bad
+
+
+def patch_trial_lists() -> int:
+    patched = 0
+    for path in sorted(PROCESSORS.glob("*.json")):
+        doc = json.loads(path.read_text())
+        changed = False
+        for proc in doc.get("processors", []):
+            if proc.get("processor_type") != "minecraft:rule":
+                continue
+            for rule in proc.get("rules", []):
+                data = rule.get("block_entity_modifier", {}).get("data", {})
+                for key in TRIAL_CONFIG_KEYS:
+                    value = data.get(key)
+                    if isinstance(value, str):
+                        inline = inline_trial_config(value)
+                        if inline is None:
+                            raise SystemExit(f"no carried trial config for {value}")
+                        data[key] = inline
+                        changed = True
+        if changed:
+            path.write_text(json.dumps(doc, indent=2) + "\n")
+            patched += 1
+    return patched
+
+
 def patch_spawner_lists() -> int:
     patched = 0
     for path in spawner_lists_missing_restore():
@@ -114,6 +192,7 @@ def main() -> int:
             if not check and patch(path):
                 patched += 1
     missing = spawner_lists_missing_restore()
+    trial_bad = trial_refs_not_inlined()
     if check:
         bad = False
         if remaining:
@@ -138,8 +217,23 @@ def main() -> int:
                 "SPAWNER CHECK:PASS every horizon:spawner_mobs is followed "
                 "by the mob_spawner id-restore rule"
             )
+        if trial_bad:
+            print(
+                f"TRIAL CHECK:FAIL {len(trial_bad)} trial config references "
+                "still name a config by string id (the pin drops mod-id "
+                "references at block-entity load)"
+            )
+            for path, cid in trial_bad[:5]:
+                print(f"  {path.relative_to(PORT)} {cid}")
+            bad = True
+        else:
+            print(
+                "TRIAL CHECK:PASS every trial config in rule edit data is "
+                "inlined from its carried registry file"
+            )
         return 1 if bad else 0
     patched += patch_spawner_lists()
+    patched += patch_trial_lists()
     print(f"patched {patched} templates/lists")
     return 0
 

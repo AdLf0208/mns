@@ -14,9 +14,9 @@ that library type. The only native code is the `/mns status` readout.
 | class · tier · kind · role | `content` · `data` · `mech` · `core`, priority P1 (ledger row `pending`) |
 | licence | **LGPL-3.0-only — rank 1 (copyleft, publishable with source)** |
 | upstream repo | `https://github.com/FinnSetchell/MoogsNetherStructures2`, shallow clone at HEAD `12b36fc` ("Get Nether Structures 3.2.0 ready for release"; the jar's 3.1.1 data is the same tree — `mega_fortress.json` byte-identical between jar and HEAD, sampled). Clone deleted after recording (below); the jar stays in `ports/_shared/licence-cache/` as evidence |
-| pins | Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, game 26.3, `api = "0.2"`, `package_format` 6, version `0.1.1` (slice 2) |
-| package | `mns.hmod` — 803 entries, 3,929,572 B, SHA-256 `defe074e5c2afdb8c07edebdfffed30856ff27b2f81acb4cb30dfe9cf0f46e80` (built twice in one lease, byte-identical). Slice 1's 0.1.0 was `e711862a…e97f` (3,928,285 B) |
-| in-game | **PASS** at `11cd443`: shrine/sword/small_arena placed with exact template signature counts; unmodded control refuses; `SELFTEST=structure` fails as required. Slice 2 adds: all 8 placed small_arena spawners name a mob from the carried `small_arena_spawners` union in `SpawnData`, and the `mns:medium_house` houses barrel rolls items wholly inside the carried `mns:chests/houses` union |
+| pins | Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + horizon-mixins `e59da9094f0c2fdda6c627fe9eff22dec6a906f0`, game 26.3, `api = "0.2"`, `package_format` 6, version `0.1.2` (slice 3) |
+| package | `mns.hmod` — 803 entries, 3,932,042 B, SHA-256 `cf96c3a949250fdbf7c005aca2b7e478f335aaa23756afa2c21964f54e44e6b2` (built twice in one lease, byte-identical). Slice 2's 0.1.1 was `defe074e…e80` (3,929,572 B); slice 1's 0.1.0 was `e711862a…e97f` (3,928,285 B) |
+| in-game | **PASS** at `11cd443`: shrine/sword/small_arena placed with exact template signature counts; unmodded control refuses; `SELFTEST=structure` fails as required. Slice 2 adds: all 8 placed small_arena spawners name a mob from the carried `small_arena_spawners` union in `SpawnData`, and the `mns:medium_house` houses barrel rolls items wholly inside the carried `mns:chests/houses` union. Slice 3 adds: placed `mns:dragon_arena` trial spawners carry the inline dragon configs (fingerprinted below) and its vaults read back `config.loot_table` `mns:vaults/dragon_arena/main` ×2 / `main_ominous` ×1 |
 
 ## Licence evidence (read from the artefacts)
 
@@ -136,18 +136,51 @@ classification tests instead (below).
    inert spawner blocks. Worth an upstream report (the pin defect is in
    `SpawnerMobs::nbt` vs `decode_block_entity_for_block`); not filed —
    the orchestrator files upstream reports.
+4. **Placed trial spawners lost their config at the pin** (slice 3,
+   measured in game). The carried `minecraft:rule` + `horizon:edit`
+   processors in `dragon_arena_pillars`/`large_arena_pillars` set
+   `normal_config`/`ominous_config` to string ids
+   (`mns:dragon_arena/normal` etc.), and the processor does run (the
+   dragon spawner_mobs in the same lists assigned mobs;
+   `probe-dragon-slice3.log`). But the pin's trial-config registry is
+   loaded only from the prepared vanilla root (filesystem walk of
+   `<root>/data/<ns>/trial_spawner`: `world_rest.rs:164`,
+   `crates/horizon-client/src/mobs/trial_spawner.rs:174-214`), never from
+   a mod package's data overlay, so the BE slot decode
+   (`trial_spawner.rs:531-539`) resolves no `mns:` id and
+   `unwrap_or_default()` drops it; `save` then omits the slot. Every
+   placed dragon_arena trial spawner read back the template placeholder
+   `{spawn_data: {entity: {}}, id: "minecraft:trial_spawner"}` with no
+   config. Discriminator, same live game (probe-trial-be-slice3.log):
+   merging `normal_config:"minecraft:trial_chamber/breeze/normal"`
+   persisted, merging `normal_config:"mns:dragon_arena/normal"` vanished,
+   merging an inline compound persisted. **Port fix:**
+   `tools/apply_patches.py` patch 3 replaces every string
+   `normal_config`/`ominous_config` in rule edit data (48 references
+   across the two arena lists) with the inline contents of its carried
+   registry file (`data/mns/trial_spawner/<path>.json`); the pin's inline
+   decode (`trial_spawner.rs:540-543`) keeps them, and `data get block`
+   then shows the config compound. Red first: `TRIAL CHECK:FAIL … 48
+   trial config references` exit 1 (`trial-patch-red.log`); green after.
+   Bumped 0.1.1 → 0.1.2. Semantic difference: the saved BE carries the
+   config inline instead of by registry reference (the pin has no route
+   for a mod-namespaced reference); every gameplay value is the carried
+   config's. A user sees dragon/large arena trial spawners running their
+   authored waves instead of the vanilla default config. Worth an
+   upstream report (the pin should load trial configs from the data
+   overlay); not filed — the orchestrator files upstream reports.
 
 ## The port (files)
 
 | file | role |
 |---|---|
-| `horizon-mod.toml`, `Cargo.toml` | flat native package, pin `11cd443`, version 0.1.0 |
+| `horizon-mod.toml`, `Cargo.toml` | flat native package, pin `11cd443`, version 0.1.2 |
 | `src/runtime.rs` | pure classification routes, 1.65× spacing rule, status readout; 6 unit tests |
 | `src/lib.rs` | the one `impl Hooks`: `/mns`, `/mns status` |
 | `data/mns/…`, `assets/mns/…` | the carry (796 files) + chain patch |
 | `LICENSE`, `LICENSE-NOTICE.md` | LGPL-3.0-only attribution (package carries both) |
 | `tools/inventory.py` | jar census → evidence `inventory.json` |
-| `tools/apply_patches.py --check` | chain rename + spawner id-restore rule (red→green above) |
+| `tools/apply_patches.py --check` | chain rename + spawner id-restore rule + trial-config inlining (each red→green above) |
 | `tools/verify_content.py` | jar-vs-carried fidelity: types, 1.65× sets, pool locations, processor census, palette ids vs 26.3 tables, chain absence, jar hash |
 | `tools/check.sh` | the ladder in one lease (below) |
 | `tools/e2e.sh` | the in-game leg (below) |
@@ -229,7 +262,7 @@ No screenshot was taken (headless legs; no visual claim). Gates:
 | 476 templates | tested (static + 3 in game) | palette ids vs 26.3 tables; chain patch red→green |
 | spawner_randomizing ×11 processors | **tested** (small_arena in game) | all 8 placed small_arena spawners name `SpawnData` mobs in the carried union {zombified_piglin 5, magma_cube 3, skeleton 2} (slice-2 leg F); the id-restore rule (defect 3) is applied to all 11 lists and census-checked (`SPAWNER CHECK:PASS`, rule count 4→15) |
 | pillar ×9 processors | carried; static census | `horizon:pillar` forms counted in `verify_content.py`; no in-game pillar readback yet |
-| trial_spawner ×2, vault ×2 processors | carried; static census | rule+`horizon:edit` forms counted; in-game trial/vault BE readback is the next slice |
+| trial_spawner ×2, vault ×2 processors | **tested** (dragon_arena in game) | all 3 placed dragon_arena trial spawners carry the inline dragon configs (normal fingerprint: loot `mns:spawners/dragon_arena/trial_reward_key` + `simultaneous_mobs: 3.0f`; ominous: `trial_reward_key_ominous` + `4.0f`); vaults read back `config.loot_table` `mns:vaults/dragon_arena/main` ×2 and `main_ominous` ×1 (slice-3 leg H). The large_arena list is inlined by the same patch 3 but not yet placed in game (next slice) |
 | vanilla_loot_swap ×6 | not ported | no-op while its preset is off (jar default) |
 | equip_armor_stand ×1 | **blocked(no-moogs-surface\|moogs_structures:equip_armor_stand_processor)** | carry `processors_dropped` ×1; symbol absent at the pin |
 | 34 loot tables | **tested** (houses in game) | the `mns:medium_house` houses barrel (template [7,5,7]) rolled 8 stacks wholly inside the carried 24-item `mns:chests/houses` union (slice-2 leg G); the other 33 tables are carried in upgraded shapes and census-checked |
@@ -286,23 +319,85 @@ No screenshot was taken (headless legs; no visual claim). Gates:
 `check-slice.py mns --strict` and `check-e2e-logs.py mns --strict`
 (the `mns` form) — see the slice report for the exits.
 
+### Slice 3 — trial-spawner/vault BE readback (0.1.2)
+
+**Expectations stated before playing** (from the carried data;
+`tools/e2e.sh` header): `mns:dragon_arena_pillars`
+(`data/mns/worldgen/processor_list/dragon_arena_pillars.json`) carries
+`minecraft:rule` + `horizon:edit` processors setting trial-spawner
+`normal_config`/`ominous_config` from `mns:dragon_arena/normal` /
+`mns:dragon_arena/ominous` (carried files
+`data/mns/trial_spawner/dragon_arena/{normal,ominous}.json`: normal
+simultaneous 3.0, total 10.0, ticks 40, potentials wither_skeleton 6 /
+blaze 3 / magma_cube(Size 2) 2, loot eject
+`mns:spawners/dragon_arena/trial_reward_key`; ominous simultaneous 4.0,
+total 14.0, ticks 30, loot `.../trial_reward_key_ominous`) and vault
+`config.loot_table` `mns:vaults/dragon_arena/main` (normal, key
+`trial_key`) / `main_ominous` (ominous key) for every
+facing/ominous/state combination. Templates selected at 26.3: `head`
+(start pool) holds 1 trial spawner ([42,2,22], placeholder BE), `r1`
+holds 1, `c2` holds 1 trial + 3 vaults (2 normal with
+`loot_table .../main`, 1 ominous with `.../main_ominous`, already in the
+template BEs). Measured first run on 0.1.1: the processor ran (dragon
+spawner_mobs assigned mobs) but every placed trial spawner kept the
+placeholder with no config — defect 4 above; the in-game probe then
+proved the pin drops mod string config ids while inline compounds
+persist, and patch 3 inlines the configs. The brief's literal
+"must name `mns:dragon_arena/normal`" is therefore asserted as the
+inline fingerprint that only the carried dragon normal config carries
+(loot eject id + `simultaneous_mobs: 3.0f`); the id string itself
+cannot survive the pin loader (defect 4).
+
+Ladder (`tools/check.sh`, one slot lease with `BUILD_LOCAL=1` scoped to
+that lease only — slices 1/2 precedent, the remote runner cannot
+resolve the port-relative script path; the launcher build used the same
+scoped lease after one forwarded attempt exited 127; every e2e leg ran
+through `build-slot.sh` with `BUILD_LOCAL` unset): unit **6 passed**,
+clippy `-D warnings` clean, fmt clean, package built twice
+byte-identical (**0.1.2, 3,932,042 B, `cf96c3a9…e6b2`**), `check` exit
+0, `fits` → `11cd443  made for`, `CHAIN CHECK:PASS` +
+`SPAWNER CHECK:PASS` + `TRIAL CHECK:PASS`, `VERIFY:PASS …
+processors={'horizon:pillar': 9, 'horizon:spawner_mobs': 11,
+'minecraft:rule': 15} …`
+(`evidence/mns/repin-11cd443/sdk-test-slice3b.log`).
+
+In game (launcher build at 11cd443 with the 0.1.2 package, seed
+20261105, headless):
+
+| leg | result |
+|---|---|
+| modded (`e2e-launcher.log`) | **PASS + `E2E EXIT:0`** — slice-1/2 legs green same run (shrine gold 0→**10**, sword gilded 0→**79**, arena stairs 0→**190**, 8 arena spawners in union, houses barrel in union); **H**: dragon site before trial=**0** vault=**0** (512,64,0 accepted first try), all **3** placed trial spawners (511 33 -19, 530 34 -68, 547 35 -13) read back inline normal_config fingerprinting the carried dragon normal (e.g. `511, 33, -19 ... normal_config: {spawn_potentials: [{...wither_skeleton...weight: 6}, {...blaze...3}, {...magma_cube Size:2...2}], loot_tables_to_eject: [{data: "mns:spawners/dragon_arena/trial_reward_key", weight: 1}], simultaneous_mobs: 3.0f, total_mobs: 10.0f}`) and ominous (`...trial_reward_key_ominous... simultaneous_mobs: 4.0f, total_mobs: 14.0f`, 3 matches); vaults read back `config.loot_table "mns:vaults/dragon_arena/main"` ×2 (522 34 -60, 522 35 -59) and `"mns:vaults/dragon_arena/main_ominous"` ×1 (523 37 -59) via parsed `data get block … config` / `config.loot_table`; in-script unmodded control refuses dragon_arena with trial/vault counts 0 |
+| control (`e2e-launcher-control.log`, GAME=control) | **FAIL + `E2E EXIT:1`** — `There is no structure with type "mns:shrine"` |
+| selftest (`e2e-launcher-selftest.log`, `LEG=launcher-selftest SELFTEST=structure`) | **FAIL + `E2E EXIT:1`** — inverts H: `SELFTEST: trial_spawner at 511 33 -19 carries the inline dragon normal_config (loot mns:spawners/dragon_arena/trial_reward_key, simultaneous_mobs: 3.0f), so the assertion is alive` |
+
+Harness facts: the dragon site's pieces land at y≈31–37 for a y=64
+request (structure `start_height` absolute 31), so the readback searches
+the anchor, +16/+32 and a ±64 grid; one 384×192 forceload area exceeds
+the 256-chunk cap, so it is loaded in two calls. `ctl hello` still
+prints release `0.1.0`. No screenshot was taken (headless legs; no
+visual claim).
+
 ## Next slice
 
-**Family:** trial-spawner/vault processor readback — place
-`mns:dragon_arena` (its `dragon_arena/c2` template holds 3 vaults and 1
-trial spawner; `head` and `r1` hold trial spawners) and read back one
-trial spawner's block entity.
-**Exact gap line:** coverage row "trial_spawner ×2, vault ×2 processors |
-carried; static census | rule+`horizon:edit` forms counted; in-game
-trial/vault BE readback is the next slice".
-**Why it fits the tier:** `data` tier — the assertions read data the
-carry already wrote (`minecraft:rule` + `horizon:edit` with
-`normal_config`/`ominous_config`); no new code surface.
+**Family:** large_arena trial-spawner/vault readback — place
+`mns:large_arena` and read back one trial spawner's inline config and
+one vault's loot table, proving patch 3's inlining generalises from the
+dragon list to the `large_arena_pillars` list.
+**Exact gap line:** coverage row "trial_spawner ×2, vault ×2 processors
+| **tested** (dragon_arena in game) | … The large_arena list is inlined
+by the same patch 3 but not yet placed in game (next slice)".
+**Why it fits the tier:** `data` tier — same processor family and same
+patch as slice 3; the assertions read data the carry/patch already
+wrote (`minecraft:rule` + `horizon:edit` inline configs); no new code
+surface.
 **In-game assertion:** after `ctl command "place structure
-mns:dragon_arena <land site>"` (anchor-aware like slice 1: counts scan
-anchor and anchor+32), `ctl command "data get block <trial_spawner>
-normal_config"` must name the carried config id from
-`dragon_arena_pillars.json` (`mns:dragon_arena/normal`), and a vault's
-`data get block … config` must name its loot table — each with
-before=0 at the site, the unmodded refusal, and a
-`SELFTEST=structure`-style inverted leg.
+mns:large_arena <land site>"` (anchor-aware like slices 1–3: before=0
+trial/vault counts at the site, searches scan anchor/+16/+32 and a ±64
+grid), `ctl command "data get block <trial_spawner> normal_config"`
+must fingerprint the carried large normal config from
+`data/mns/trial_spawner/large_arena/normal.json` (loot eject
+`mns:spawners/large_arena/trial_reward_key`, `simultaneous_mobs: 2.0f`,
+`total_mobs: 7.0f`), and a vault's `data get block … config.loot_table`
+must name `mns:vaults/large_arena/main` (or `main_ominous` for an
+ominous vault) — each with before=0, the unmodded refusal, and a
+`SELFTEST=structure`-style inverted leg (`LEG=launcher-selftest`).

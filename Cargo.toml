@@ -6,7 +6,7 @@
 #
 # Cargo's name and version are not the mod's identity: horizon-mod.toml is.
 name = "mns"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 license = "LGPL-3.0-only"
 description = "Moog's Nether Structures for Horizon: 52 carried Nether structures on the vanilla jigsaw route"

@@ -1,11 +1,11 @@
-# Package receipt — mns 0.1.1
+# Package receipt — mns 0.1.2
 
 | field | value |
 |---|---|
-| version | `0.1.1` |
+| version | `0.1.2` |
 | file | `mns.hmod` |
-| bytes | 3,929,572 |
-| sha256 | `defe074e5c2afdb8c07edebdfffed30856ff27b2f81acb4cb30dfe9cf0f46e80` |
+| bytes | 3,932,042 |
+| sha256 | `cf96c3a949250fdbf7c005aca2b7e478f335aaa23756afa2c21964f54e44e6b2` |
 | source | this tag — the tree here is the source that produced the archive |
 | game | 26.3 |
 | horizon | `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` |
