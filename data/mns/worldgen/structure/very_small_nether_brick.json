@@ -20,7 +20,7 @@
   "start_height": {
     "absolute": 0
   },
-  "start_pool": "mns:very_small_blackstone_start_pool",
+  "start_pool": "mns:very_small_nether_brick_start_pool",
   "step": "surface_structures",
   "terrain_adaptation": "beard_thin",
   "type": "minecraft:jigsaw"

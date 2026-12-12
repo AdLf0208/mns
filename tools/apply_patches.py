@@ -62,6 +62,19 @@ patch caps any carried jigsaw depth above 20 at 20, the deepest layout the
 pin can assemble (the betterfortresses precedent: jar 46 -> 20). Semantic
 difference: the fortress is shallower than the jar's depth-128 layout; the
 start piece, pools, processors and the 128-block max distance are unchanged.
+
+Patch 5 (slice 19): rewire `mns:very_small_nether_brick` to its own start
+pool. Measured in the jar (MoogsNetherStructures 3.1.1): the structure
+declares `start_pool: mns:very_small_blackstone_start_pool`, so it places
+the `very_small_blackstone_1` template, while the jar also ships
+`mns:very_small_nether_brick_start_pool` -> `very_small_nether_brick_1`
+(a coherent 3x4x3 nether-brick ruin) referenced by no structure. Every
+sibling follows 1:1 naming (`very_small_blackstone` -> blackstone_1,
+`very_small_nether_brick_2` -> nether_brick_2, ...), so the wiring is an
+upstream copy-paste defect, not reuse, and the carry replicated it
+faithfully (`derivation-slice19.txt`). The patch sets the structure's
+`start_pool` to `mns:very_small_nether_brick_start_pool`; everything
+else (size, checks, set membership) is unchanged.
 """
 
 from __future__ import annotations
@@ -78,6 +91,12 @@ PROCESSORS = PORT / "data" / "mns" / "worldgen" / "processor_list"
 # Vanilla `JigsawStructure`'s codec bound on depth (`size`), applied by the
 # pin decode before the piece-limited assembler (`jigsaw_reach_in_range`).
 MAX_JIGSAW_DEPTH = 20
+# Patch 5 (slice 19): structure stem -> the start pool it must declare.
+# The jar wires `very_small_nether_brick` to the blackstone start pool and
+# leaves its own pool/template dead (see derivation-slice19.txt).
+EXPECTED_START_POOLS = {
+    "very_small_nether_brick": "mns:very_small_nether_brick_start_pool",
+}
 CHAIN = b"\x00\x0fminecraft:chain"
 IRON_CHAIN = b"\x00\x14minecraft:iron_chain"
 
@@ -110,6 +129,27 @@ def uncapped_depths() -> list[tuple[Path, int]]:
         if isinstance(size, int) and size > MAX_JIGSAW_DEPTH:
             bad.append((path, size))
     return bad
+
+
+def miswired_start_pools() -> list[tuple[Path, object, str]]:
+    """(definition, declared start_pool, expected pool) triples patch 5 fixes."""
+    bad = []
+    for stem, wanted in sorted(EXPECTED_START_POOLS.items()):
+        path = STRUCTURE_DEFS / f"{stem}.json"
+        doc = json.loads(path.read_text())
+        if doc.get("start_pool") != wanted:
+            bad.append((path, doc.get("start_pool"), wanted))
+    return bad
+
+
+def patch_start_pools() -> int:
+    patched = 0
+    for path, _declared, wanted in miswired_start_pools():
+        doc = json.loads(path.read_text())
+        doc["start_pool"] = wanted
+        path.write_text(json.dumps(doc, indent=2) + "\n")
+        patched += 1
+    return patched
 
 
 def patch_depths() -> int:
@@ -235,6 +275,7 @@ def main() -> int:
     missing = spawner_lists_missing_restore()
     trial_bad = trial_refs_not_inlined()
     depth_bad = uncapped_depths()
+    pool_bad = miswired_start_pools()
     if check:
         bad = False
         if remaining:
@@ -287,10 +328,29 @@ def main() -> int:
                 f"DEPTH CHECK:PASS every carried jigsaw depth is <= "
                 f"{MAX_JIGSAW_DEPTH}"
             )
+        if pool_bad:
+            print(
+                f"POOL CHECK:FAIL {len(pool_bad)} structure(s) declare a "
+                "start pool that is not their own (patch 5: the jar wires "
+                "very_small_nether_brick to the blackstone start pool and "
+                "leaves its own pool/template dead)"
+            )
+            for path, declared, wanted in pool_bad:
+                print(
+                    f"  {path.relative_to(PORT)} start_pool={declared} "
+                    f"(expected {wanted})"
+                )
+            bad = True
+        else:
+            print(
+                "POOL CHECK:PASS every patch-5 structure declares its own "
+                "start pool"
+            )
         return 1 if bad else 0
     patched += patch_spawner_lists()
     patched += patch_trial_lists()
     patched += patch_depths()
+    patched += patch_start_pools()
     print(f"patched {patched} templates/lists")
     return 0
 
