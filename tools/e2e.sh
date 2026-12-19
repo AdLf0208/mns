@@ -3,8 +3,8 @@
 # carried structures placed in a real level by the game's own jigsaw
 # assembler, from the data this package carries.
 #
-#   ports/tools/launcher-game.sh build mns
-#   eval "$(ports/tools/launcher-game.sh env mns)"
+#   ports/tools/gh-slice.sh prepare (hosted) mns
+#   eval "$(ports/tools/hosted workflow env (gh-slice.sh) mns)"
 #   ports/tools/build-slot.sh run --job e2e-mns --port ports/mns --step e2e -- \
 #       bash ports/mns/tools/e2e.sh
 #
@@ -682,6 +682,150 @@
 #     minecraft:nether_brick_wall x1.
 # SELFTEST=structure inverts BD (the newest placement); after this family
 # every carried structure is placed in game (52 of 52) and the sweep ends.
+#
+# Slice-21 assertions (expected values derived from the carried data BEFORE
+# playing; see notes.md "Slice 21"): the container loot tables, rolled in game.
+#  BE. Reuses the placed mns:medium_house (leg G) and mns:grave_yard (leg Q):
+#     the medium_house template (1_21_5/houses/medium_house_1) holds a chest at
+#     [10,6,7] with LootTable mns:chests/uncommon; the grave_yard template
+#     (1_21_0/grave_yard) holds three barrels, [13,0,7] naming
+#     mns:chests/treasure (the other two uncommon). For each: read the
+#     LootTable back with `data get block`, open the container with
+#     `ctl interact` from a stand cell proved air (feet+head), read
+#     `ctl container`, and assert the parsed contents are non-empty and every
+#     entry is inside that table's union (UNCOMMON_UNION 32 items,
+#     TREASURE_UNION 21 items, derived from the carried JSON). The unmodded
+#     control cannot place either structure, so no container exists there.
+# SELFTEST=structure now inverts BE3 (the newest assertion), which must fail:
+# that proves the assertion is alive.
+#
+# Slice-22 assertions (the carried-loot top-up; expected values derived from the
+# carried data BEFORE playing; see notes.md "Slice 22"):
+#  BE3. Reuses the placed mns:small_arena (leg C; anchor ARENA_AX/Y/Z). The 26.3
+#     pools select 1_21_0/small_arena/middle (start) and
+#     1_21_5/small_arena/front (jigsaw child). Measured in the packaged .nbt:
+#     middle holds 10 chests naming mns:chests/small_arena/mid and 2 naming
+#     .../rare; front holds 8 chests mid, 2 chests rare and 6 barrels naming
+#     .../gold_treasure. Each table's union is derived from its carried JSON
+#     (MID_UNION 26 items, RARE_UNION 24, GOLD_UNION 20; the shipped mns.hmod
+#     copy matches the tree). For each table a placed container of the right
+#     block is found near the anchor (extra search centres, because ctl
+#     find-block returns the nearest 16 per call and the front piece attaches
+#     away from the start anchor), its LootTable is read back with
+#     `data get block`, it is opened with `ctl interact` from a stand cell
+#     proved air (feet+head, solid floor), and the parsed `ctl container`
+#     contents must be non-empty and wholly inside that table's union. The
+#     unmodded control cannot place small_arena, so no container exists there.
+#
+# Slice-23 assertions (the mega_fortress chest family; expected values derived
+# from the carried data BEFORE playing; see notes.md "Slice 23";
+# derivation-slice23.txt):
+#  BE4. Reuses the placed mns:mega_fortress (leg M; anchor MEGA_AX/Y/Z). The
+#     26.3 start pool selects 1_21_9/mega_fortress/start/mega_crossing_center_1;
+#     measured in the packaged .nbt (346 templates under mega_fortress): the
+#     start piece alone holds chests naming intact_treasure (x1), tnt_room
+#     (x2), intact_uncommon (x4), intact_gold_treasure (x4), brewing_scraps
+#     (x4) and intact_library (x5); other pieces name intact (137 containers)
+#     and intact_base (97). ravaged, ravaged_treasure and ruined are named by
+#     NO template anywhere in the package, so no container can carry them
+#     (recorded, not a gap in the work). Each union is derived from its carried
+#     JSON (var/migration/mns-gate/unite.py; every minecraft:item entry, empty
+#     excluded, plus minecraft:enchanted_book for intact_library because its
+#     book entries carry BOTH enchant_with_levels and enchant_randomly, each of
+#     which turns a book into an enchanted book).
+#     For each of the eight tables one placed container of the right block is
+#     found near the anchor (grid centres, because ctl find-block returns the
+#     nearest 16 per call), its LootTable is read back with `data get block`,
+#     it is opened from a stand cell proved air (feet+head, solid floor), and
+#     the parsed `ctl container` contents must be non-empty and wholly inside
+#     that table's union. The unmodded control cannot place mega_fortress.
+# SELFTEST=structure now inverts BE4 (the newest assertion), which must fail:
+# that proves the assertion is alive.
+#
+# Slice-24 assertions (the arena chest tables; expected values derived from the
+# carried data BEFORE playing; see notes.md "Slice 24";
+# derivation-slice24.txt):
+#  BE5. Reuses the placed mns:dragon_arena (leg H; anchor DRAGON_AX/Y/Z) and
+#     mns:large_arena (leg I/J; anchor LARGE_AX/Y/Z). Measured in the packaged
+#     .nbt: dragon_arena holds 8 chests naming mns:chests/dragon_arena/epic and
+#     5 naming .../mid; large_arena holds 31 containers naming
+#     mns:chests/large_arena/common and 52 naming .../treasure (chests AND
+#     trapped_chests), so the treasure search accepts both block ids. Each
+#     union is derived from its carried JSON (var/migration/mns-gate/unite.py;
+#     every minecraft:item entry, empty excluded, plus minecraft:enchanted_book
+#     where a book entry carries an enchant modifier): epic 31, mid 21,
+#     common 26, treasure 20 items.
+#     For each of the four tables one placed container of the right block is
+#     found near the anchor (3x3 grid centres, because ctl find-block returns
+#     the nearest 16 per call and the arena pieces attach away from the start
+#     anchor), its LootTable is read back with `data get block`, it is opened
+#     from a stand cell proved air (feet+head, solid floor), and the parsed
+#     `ctl container` contents must be non-empty and wholly inside that
+#     table's union. The arena display chests sit under a purple_stained_glass
+#     floor with no hand-visible face, so (ROLL_CLEAR_ABOVE=1) the harness
+#     clears the non-air cells directly above the container after a first
+#     failed pass, as a player would break the decorative glass; the cell just
+#     above then stands on the container itself. The unmodded control cannot
+#     place the arenas.
+# SELFTEST=structure now inverts BE5 (the newest assertion), which must fail:
+# that proves the assertion is alive.
+#
+# Slice-25 assertions (the vault reward tables; expected values derived from the
+# carried data BEFORE playing; see notes.md "Slice 25";
+# evidence/mns/repin-7ec3f5b/derivation-slice25.txt):
+#  BE6. Reuses the placed mns:dragon_arena (leg H) and mns:large_arena (leg
+#     I/J). The counts at the gate: dragon_arena main x2, main_ominous x1;
+#     large_arena main x4, main_ominous x0 (recorded).
+#     The vault is NOT a container at the pin (`BlockEntity::Vault(_)` answers
+#     `&mut []` from slots_mut, containers.rs), so `ctl container` on a vault is
+#     always empty and the container assertion cannot pass. The roll is read
+#     from the vault itself instead: give the key item read from
+#     `config.key_item` (minecraft:trial_key / minecraft:ominous_trial_key),
+#     wait until the block's `vault_state=active` (its server tick needs a
+#     non-rewarded player's BLOCK position within the 4.0 activation range),
+#     interact, then read `server_data.items_to_eject` (the rolled stacks, the
+#     same list the ejection pops) and the ejected item entities
+#     (`ctl entities`). The stand-off search carves a two-high pocket directly
+#     in front of the vault first (distance 1, then 2, same y, floor made
+#     solid) because the sealed arena niches had no natural standable cell
+#     (measured, runs 50298937641/50368302583), logs each landed position and
+#     state read, and falls back to the natural cube. Each
+#     table's union is derived from its carried JSON
+#     (var/migration/mns-gate/unite.py): dragon_arena main 10, main_ominous 11;
+#     large_arena main 13, main_ominous 14 items, with
+#     minecraft:enchanted_book because book entries carry enchant_randomly.
+#     Every rolled entry must be non-empty and wholly inside its table's union.
+#     The unmodded control cannot place the arenas.
+# SELFTEST=structure now inverts BE6 (the newest assertion), which must fail:
+# that proves the assertion is alive.
+#
+# Slice-26 assertions (the trial-spawner reward tables; expected values derived
+# from the carried data BEFORE playing; see notes.md "Slice 26";
+# evidence/mns/repin-7ec3f5b/derivation-slice26.txt):
+#  BE7. The four tables the carried inline trial configs name:
+#     mns:spawners/{dragon_arena,large_arena}/trial_reward_key[_ominous] (5
+#     items each; the four .../trial_reward_consumables[_ominous] tables are
+#     named by no carried file and stay recorded unrollable).
+#     The pin's trial spawner (crates/horizon-client/src/mobs/trial_spawner.rs)
+#     detects only NON-CREATIVE players (PlayerDetector.NO_CREATIVE_PLAYERS),
+#     spawns its wave mobs while one stands within required_player_range with
+#     line of sight, and 40 ticks after the last tracked mob is gone
+#     (DELAY_BEFORE_EJECT) ejects its loot_tables_to_eject, one roll per
+#     detected player every 30 ticks (TIME_BETWEEN_EJECTIONS). So the leg
+#     turns the player survival (resistance 4 is 100 % reduction, plus
+#     strength/fire resistance/regeneration), stands at a placed arena
+#     spawner whose config names the table, waits for the block's
+#     trial_spawner_state=active, kills every wave mob (ctl hunt/attack; a
+#     bounded /kill only when the walker cannot reach one, counted and
+#     logged), clears the mob drops and steps away, then asserts the ejected
+#     item entities (`ctl entities ... minecraft:item`) are non-empty and
+#     wholly inside the table's union. The ominous legs run after the normal
+#     ones with Bad Omen (what the ominous bottle grants): the spawner
+#     converts it to Trial Omen and switches to its inline ominous config
+#     (ominous=true). The unmodded control cannot place the arenas.
+# SELFTEST=structure now inverts BE7 (the newest assertion), which must fail:
+# that proves the assertion is alive.
+#
 # Headless: no screenshot oracle is claimed.
 #
 #   GAME=$CONTROL_GAME tools/e2e.sh          # control leg: must FAIL (EXIT:1)
@@ -689,14 +833,17 @@
 set -Eeuo pipefail
 trap 'echo "FAILED at line $LINENO: $BASH_COMMAND" >&2' ERR
 
-CLONE=${CLONE:-/home/adlf/Desktop/all_the_mods_10_rust_rewrite}
-PORT=$CLONE/ports/mns
-EVIDENCE=${EVIDENCE:-$CLONE/ports/_shared/evidence/mns/repin-11cd443}
-CTL=${CTL:-/home/adlf/.cache/horizon-e2e/11cd443/mns/horizon-ctl}
-GAME=${GAME:-/home/adlf/.cache/horizon-e2e/11cd443/mns/horizon-client}
-CONTROL_GAME=${CONTROL_GAME:-/home/adlf/.cache/horizon-e2e/11cd443/control/horizon-client}
-RES=${RES:-${HORIZON_RES:-/home/adlf/.cache/horizon-e2e/root/data/horizon-launcher/versions/nightly-2026-12-06-11cd443/.local/horizon-client/26.3}}
+CLONE=${CLONE:-$PWD}
+PORT=${PORT:-$CLONE}
+EVIDENCE=${EVIDENCE:-$CLONE/ports/_shared/evidence/mns/repin-7ec3f5b}
+CTL=${CTL:-/home/adlf/.cache/horizon-e2e/7ec3f5b/mns/horizon-ctl}
+GAME=${GAME:-/home/adlf/.cache/horizon-e2e/7ec3f5b/mns/horizon-client}
+CONTROL_GAME=${CONTROL_GAME:-/home/adlf/.cache/horizon-e2e/7ec3f5b/control/horizon-client}
+RES=${RES:-${HORIZON_RES:-/home/adlf/.cache/horizon-e2e/root/data/horizon-launcher/versions/nightly-2026-12-13-7ec3f5b/.local/horizon-client/26.3}}
 SELFTEST=${SELFTEST:-0}
+# The hosted workflow's inverted leg passes SELFTEST=1; `structure` is this
+# harness's inversion selector, so 1 selects the same inverted assertion.
+if [ "$SELFTEST" = 1 ]; then SELFTEST=structure; fi
 LEG=${LEG:-launcher}
 [ "$GAME" = "$CONTROL_GAME" ] && LEG=${LEG_OVERRIDE:-launcher-control}
 SOCK=${SOCK:-${E2E_TMP:-$HOME/.cache/horizon-e2e/scratch}/mns-$LEG.sock}
@@ -718,14 +865,72 @@ EXPECTED_LARGE_TRIAL_OMINOUS="mns:spawners/large_arena/trial_reward_key_ominous"
 EXPECTED_LARGE_VAULT_MAIN="mns:vaults/large_arena/main"
 EXPECTED_LARGE_VAULT_OMINOUS="mns:vaults/large_arena/main_ominous"
 HOUSES_UNION="minecraft:ancient_debris minecraft:arrow minecraft:cooked_porkchop minecraft:crimson_fungus minecraft:crimson_nylium minecraft:crimson_roots minecraft:crying_obsidian minecraft:diamond_pickaxe minecraft:diamond_shovel minecraft:gilded_blackstone minecraft:glowstone minecraft:gold_block minecraft:gold_nugget minecraft:golden_apple minecraft:golden_axe minecraft:golden_carrot minecraft:leather minecraft:netherite_scrap minecraft:netherite_upgrade_smithing_template minecraft:porkchop minecraft:saddle minecraft:snout_armor_trim_smithing_template minecraft:soul_sand minecraft:string"
+# Slice-21 expected unions (derived from the carried data before playing:
+# data/mns/loot_table/chests/{uncommon,treasure}.json; every minecraft:item
+# entry, minecraft:empty entries excluded, plus the id-changing modifier:
+# vanilla's enchant_randomly on a book yields minecraft:enchanted_book
+# (measured in game, run 49948338218: the uncommon chest rolled one).
+UNCOMMON_UNION="minecraft:ancient_debris minecraft:arrow minecraft:bone_block minecraft:book minecraft:cooked_porkchop minecraft:crossbow minecraft:crying_obsidian minecraft:diamond_pickaxe minecraft:diamond_shovel minecraft:enchanted_book minecraft:gilded_blackstone minecraft:gold_block minecraft:gold_ingot minecraft:gold_nugget minecraft:golden_apple minecraft:golden_axe minecraft:golden_boots minecraft:golden_carrot minecraft:golden_chestplate minecraft:golden_helmet minecraft:golden_leggings minecraft:golden_sword minecraft:iron_block minecraft:iron_ingot minecraft:iron_nugget minecraft:iron_sword minecraft:netherite_scrap minecraft:netherite_upgrade_smithing_template minecraft:obsidian minecraft:piglin_banner_pattern minecraft:snout_armor_trim_smithing_template minecraft:spectral_arrow minecraft:string"
+TREASURE_UNION="minecraft:ancient_debris minecraft:crying_obsidian minecraft:diamond minecraft:diamond_boots minecraft:diamond_chestplate minecraft:diamond_helmet minecraft:diamond_leggings minecraft:diamond_sword minecraft:enchanted_golden_apple minecraft:gilded_blackstone minecraft:gold_block minecraft:gold_ingot minecraft:iron_block minecraft:iron_ingot minecraft:magma_cream minecraft:netherite_ingot minecraft:netherite_scrap minecraft:netherite_upgrade_smithing_template minecraft:quartz minecraft:snout_armor_trim_smithing_template minecraft:spectral_arrow"
+# Slice-22 expected unions (derived from the carried data before playing:
+# data/mns/loot_table/chests/small_arena/{mid,rare,gold_treasure}.json, read
+# from the shipped mns.hmod too; every minecraft:item entry, empty excluded,
+# plus minecraft:enchanted_book for rare's enchant_randomly on a book).
+MID_UNION="minecraft:arrow minecraft:baked_potato minecraft:bone minecraft:bow minecraft:bread minecraft:coal minecraft:cooked_porkchop minecraft:gold_nugget minecraft:golden_carrot minecraft:iron_horse_armor minecraft:iron_nugget minecraft:iron_sword minecraft:leather_boots minecraft:leather_chestplate minecraft:leather_helmet minecraft:leather_leggings minecraft:mushroom_stew minecraft:name_tag minecraft:nether_brick minecraft:quartz minecraft:rotten_flesh minecraft:saddle minecraft:shield minecraft:stone_sword minecraft:string minecraft:wooden_sword"
+RARE_UNION="minecraft:book minecraft:bow minecraft:crossbow minecraft:diamond minecraft:diamond_horse_armor minecraft:enchanted_book minecraft:enchanted_golden_apple minecraft:ender_pearl minecraft:glowstone_dust minecraft:gold_ingot minecraft:golden_apple minecraft:iron_axe minecraft:iron_boots minecraft:iron_chestplate minecraft:iron_helmet minecraft:iron_horse_armor minecraft:iron_ingot minecraft:iron_leggings minecraft:iron_sword minecraft:music_disc_mall minecraft:name_tag minecraft:ominous_bottle minecraft:quartz minecraft:redstone minecraft:saddle"
+GOLD_UNION="minecraft:bell minecraft:crossbow minecraft:diamond minecraft:enchanted_golden_apple minecraft:gilded_blackstone minecraft:glistering_melon_slice minecraft:gold_block minecraft:gold_ingot minecraft:gold_nugget minecraft:golden_apple minecraft:golden_axe minecraft:golden_boots minecraft:golden_carrot minecraft:golden_chestplate minecraft:golden_helmet minecraft:golden_leggings minecraft:golden_pickaxe minecraft:golden_sword minecraft:music_disc_pigstep minecraft:raw_gold"
+# Slice-23 expected unions (derived from the carried data before playing:
+# data/mns/loot_table/chests/mega_fortress/*.json with
+# var/migration/mns-gate/unite.py; output recorded at
+# ports/_shared/evidence/mns/repin-7ec3f5b/derivation-slice23.txt; every
+# minecraft:item entry, minecraft:empty excluded, plus
+# minecraft:enchanted_book for intact_library).
+MF_BREWING_UNION="minecraft:blaze_powder minecraft:blaze_rod minecraft:brewing_stand minecraft:cauldron minecraft:fermented_spider_eye minecraft:ghast_tear minecraft:glass_bottle minecraft:glowstone minecraft:glowstone_dust minecraft:gunpowder minecraft:magma_cream minecraft:nether_wart minecraft:redstone minecraft:soul_sand minecraft:spider_eye minecraft:sugar"
+MF_LIBRARY_UNION="minecraft:book minecraft:bookshelf minecraft:candle minecraft:chiseled_bookshelf minecraft:enchanted_book minecraft:feather minecraft:glow_ink_sac minecraft:ink_sac minecraft:nether_star minecraft:paper minecraft:soul_lantern minecraft:soul_torch minecraft:writable_book"
+MF_TREASURE_UNION="minecraft:ancient_debris minecraft:crossbow minecraft:crying_obsidian minecraft:diamond minecraft:diamond_boots minecraft:diamond_chestplate minecraft:diamond_helmet minecraft:diamond_leggings minecraft:diamond_pickaxe minecraft:diamond_sword minecraft:enchanted_golden_apple minecraft:gold_block minecraft:gold_ingot minecraft:iron_block minecraft:iron_ingot minecraft:music_disc_pigstep minecraft:netherite_ingot minecraft:netherite_scrap minecraft:netherite_upgrade_smithing_template minecraft:spectral_arrow"
+MF_UNCOMMON_UNION="minecraft:arrow minecraft:crossbow minecraft:crying_obsidian minecraft:diamond minecraft:ender_pearl minecraft:gold_block minecraft:gold_ingot minecraft:gold_nugget minecraft:golden_apple minecraft:iron_block minecraft:iron_ingot minecraft:iron_nugget minecraft:magma_cream minecraft:nether_brick minecraft:quartz minecraft:spectral_arrow minecraft:string"
+MF_GOLD_UNION="minecraft:bell minecraft:crossbow minecraft:diamond minecraft:enchanted_golden_apple minecraft:gilded_blackstone minecraft:glistering_melon_slice minecraft:gold_block minecraft:gold_ingot minecraft:gold_nugget minecraft:golden_apple minecraft:golden_axe minecraft:golden_boots minecraft:golden_carrot minecraft:golden_chestplate minecraft:golden_helmet minecraft:golden_leggings minecraft:golden_pickaxe minecraft:golden_sword minecraft:music_disc_pigstep minecraft:raw_gold"
+MF_TNT_UNION="minecraft:coal minecraft:crying_obsidian minecraft:end_crystal minecraft:fire_charge minecraft:flint minecraft:gunpowder minecraft:paper minecraft:redstone minecraft:respawn_anchor minecraft:sand minecraft:string minecraft:tnt minecraft:tnt_minecart minecraft:wind_charge"
+MF_INTACT_UNION="minecraft:bread minecraft:chainmail_helmet minecraft:coal minecraft:flint_and_steel minecraft:gold_ingot minecraft:golden_carrot minecraft:golden_horse_armor minecraft:iron_horse_armor minecraft:iron_ingot minecraft:nether_brick minecraft:quartz minecraft:saddle minecraft:torch"
+MF_BASE_UNION="minecraft:flint_and_steel minecraft:gold_ingot minecraft:golden_carrot minecraft:golden_horse_armor minecraft:iron_ingot minecraft:mushroom_stew minecraft:nether_brick minecraft:obsidian minecraft:saddle minecraft:torch"
+# Slice-24 expected unions (derived from the carried data before playing:
+# data/mns/loot_table/chests/{dragon_arena,large_arena}/*.json with
+# var/migration/mns-gate/unite.py; output recorded at
+# ports/_shared/evidence/mns/repin-7ec3f5b/derivation-slice24.txt; every
+# minecraft:item entry, minecraft:empty excluded, plus
+# minecraft:enchanted_book where a book entry carries an enchant modifier).
+DA_EPIC_UNION="minecraft:ancient_debris minecraft:book minecraft:bow minecraft:crossbow minecraft:crying_obsidian minecraft:diamond minecraft:diamond_axe minecraft:diamond_block minecraft:diamond_boots minecraft:diamond_chestplate minecraft:diamond_helmet minecraft:diamond_leggings minecraft:diamond_sword minecraft:emerald_block minecraft:enchanted_book minecraft:enchanted_golden_apple minecraft:gilded_blackstone minecraft:gold_block minecraft:heavy_core minecraft:music_disc_creator minecraft:music_disc_pigstep minecraft:netherite_boots minecraft:netherite_chestplate minecraft:netherite_helmet minecraft:netherite_ingot minecraft:netherite_leggings minecraft:netherite_scrap minecraft:netherite_sword minecraft:netherite_upgrade_smithing_template minecraft:totem_of_undying minecraft:wind_charge"
+DA_MID_UNION="minecraft:arrow minecraft:book minecraft:cooked_beef minecraft:diamond minecraft:diamond_horse_armor minecraft:enchanted_book minecraft:enchanted_golden_apple minecraft:gilded_blackstone minecraft:gold_ingot minecraft:golden_carrot minecraft:iron_ingot minecraft:iron_sword minecraft:music_disc_mall minecraft:music_disc_mellohi minecraft:name_tag minecraft:netherite_scrap minecraft:ominous_bottle minecraft:potion minecraft:quartz minecraft:saddle minecraft:tipped_arrow"
+LA_COMMON_UNION="minecraft:arrow minecraft:blackstone minecraft:bow minecraft:bread minecraft:cooked_porkchop minecraft:fire_charge minecraft:flint_and_steel minecraft:gold_ingot minecraft:gold_nugget minecraft:golden_apple minecraft:golden_carrot minecraft:golden_horse_armor minecraft:iron_axe minecraft:iron_boots minecraft:iron_chestplate minecraft:iron_helmet minecraft:iron_horse_armor minecraft:iron_ingot minecraft:iron_leggings minecraft:iron_sword minecraft:mushroom_stew minecraft:nether_brick minecraft:quartz minecraft:saddle minecraft:shield minecraft:torch"
+LA_TREASURE_UNION="minecraft:ancient_debris minecraft:bow minecraft:crossbow minecraft:crying_obsidian minecraft:diamond minecraft:diamond_axe minecraft:diamond_boots minecraft:diamond_chestplate minecraft:diamond_helmet minecraft:diamond_leggings minecraft:diamond_sword minecraft:emerald minecraft:enchanted_golden_apple minecraft:gilded_blackstone minecraft:gold_block minecraft:music_disc_pigstep minecraft:netherite_ingot minecraft:netherite_scrap minecraft:netherite_upgrade_smithing_template minecraft:totem_of_undying"
+# Slice-25 expected unions (derived from the carried data before playing:
+# data/mns/loot_table/vaults/{dragon_arena,large_arena}/{main,main_ominous}.json
+# with var/migration/mns-gate/unite.py; output recorded at
+# ports/_shared/evidence/mns/repin-7ec3f5b/derivation-slice25.txt; every
+# minecraft:item entry, empty excluded, plus minecraft:enchanted_book where a
+# book entry carries enchant_randomly). large_arena main_ominous is derived but
+# no placed vault carries it (x0 placed, recorded).
+VAULT_DA_MAIN_UNION="minecraft:book minecraft:bow minecraft:diamond minecraft:diamond_chestplate minecraft:enchanted_book minecraft:enchanted_golden_apple minecraft:music_disc_creator minecraft:netherite_axe minecraft:netherite_scrap minecraft:totem_of_undying"
+VAULT_DA_OMINOUS_UNION="minecraft:book minecraft:diamond minecraft:enchanted_book minecraft:enchanted_golden_apple minecraft:heavy_core minecraft:music_disc_pigstep minecraft:netherite_chestplate minecraft:netherite_ingot minecraft:netherite_sword minecraft:totem_of_undying minecraft:wind_charge"
+VAULT_LA_MAIN_UNION="minecraft:book minecraft:bow minecraft:diamond minecraft:diamond_chestplate minecraft:diamond_leggings minecraft:diamond_sword minecraft:enchanted_book minecraft:enchanted_golden_apple minecraft:gold_ingot minecraft:iron_ingot minecraft:music_disc_mall minecraft:music_disc_mellohi minecraft:totem_of_undying"
+VAULT_LA_OMINOUS_UNION="minecraft:book minecraft:diamond minecraft:diamond_axe minecraft:diamond_boots minecraft:diamond_chestplate minecraft:diamond_helmet minecraft:enchanted_book minecraft:enchanted_golden_apple minecraft:gold_block minecraft:music_disc_5 minecraft:music_disc_otherside minecraft:netherite_scrap minecraft:totem_of_undying minecraft:wind_charge"
+# Slice-26 expected unions (derived from the carried data before playing:
+# data/mns/loot_table/spawners/{dragon_arena,large_arena}/trial_reward_key*.json
+# with var/migration/mns-gate/unite.py; output recorded at
+# ports/_shared/evidence/mns/repin-7ec3f5b/derivation-slice26.txt; every
+# minecraft:item entry, minecraft:empty excluded).
+TRIAL_DA_NORMAL_UNION="minecraft:cooked_beef minecraft:golden_carrot minecraft:splash_potion minecraft:tipped_arrow minecraft:trial_key"
+TRIAL_DA_OMINOUS_UNION="minecraft:enchanted_golden_apple minecraft:ominous_bottle minecraft:ominous_trial_key minecraft:splash_potion minecraft:tipped_arrow"
+TRIAL_LA_NORMAL_UNION="minecraft:arrow minecraft:cooked_beef minecraft:golden_carrot minecraft:potion minecraft:trial_key"
+TRIAL_LA_OMINOUS_UNION="minecraft:enchanted_golden_apple minecraft:ominous_bottle minecraft:ominous_trial_key minecraft:potion minecraft:tipped_arrow"
 
 for f in "$CTL" "$GAME"; do
     [ -x "$f" ] || { echo "missing binary: $f" >&2; exit 1; }
 done
 [ -d "$RES/assets" ] || { echo "missing prepared resources: $RES" >&2; exit 1; }
 
-mkdir -p "$EVIDENCE" "$(dirname "$SOCK")"
 LOG=${LOG:-$EVIDENCE/e2e-$LEG.log}
+mkdir -p "$(dirname "$LOG")" "$(dirname "$SOCK")"
 exec > >(tee "$LOG") 2>&1
 
 SCRATCH=$(mktemp -d "${E2E_TMP:-$HOME/.cache/horizon-e2e/scratch}"/mns-$LEG.XXXXXX)
@@ -880,6 +1085,830 @@ place_and_count() {
     echo "after $label: $sig=$after (threshold $threshold)"
     [ "$after" -ge "$threshold" ] || fail "only $after $sig after placing $id (need >= $threshold)"
     echo "$after"
+}
+
+# roll_named_container <label> <block> <LootTable id> <union> <cx> <cy> <cz> <radius>
+#   [extra-centre-x extra-centre-y extra-centre-z ...]
+# Finds a placed container of <block> whose LootTable is <table>, opens it from a
+# stand cell proved air (feet+head), rolls the table and asserts every parsed
+# entry is inside <union>. Sets ROLLED_POS and ROLLED_ITEMS. <block> may be a
+# space-separated list (slice 24: large_arena/treasure is carried by chests AND
+# trapped_chests). Each extra centre
+# (a triple, slices 14/22) widens the search: `ctl find-block` returns only the
+# nearest 16 per call (radius clamped to 64), and a multi-piece structure's
+# child pieces attach away from the start anchor. ROLL_MAX_TRIES (default 40)
+# caps the stand-cell attempts.
+ROLLED_POS=""
+ROLLED_ITEMS=""
+ROLL_MAX_TRIES=40
+roll_named_container() {
+    local label=$1 block=$2 table=$3 union=$4 cx=$5 cy=$6 cz=$7 radius=$8
+    shift 8
+    local positions px py pz lt chosen="" ox oy oz tx ty tz feet head
+    local floor out cjson items entry ok=1 attempt cands tried prio found feet_json head_json ordered
+    local lx ly lz in_reach landed where
+    local centres=() centre ccx ccy ccz cap=${ROLL_MAX_TRIES:-40}
+    centres=("$cx $cy $cz")
+    while [ $# -ge 3 ]; do
+        centres+=("$1 $2 $3")
+        shift 3
+    done
+    positions=""
+    # A distant site (the previous leg placed 30k blocks away) needs its chunks
+    # loaded before find-block can see anything: retry with a real wait.
+    local heights="0 16 32" h
+    [ ${#centres[@]} -gt 1 ] && heights="-16 0 16 32"
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        positions=""
+        for centre in "${centres[@]}"; do
+            read -r ccx ccy ccz <<< "$centre"
+            found=$(
+                for b in $block; do
+                    for h in $heights; do
+                        find_positions "$b" "$ccx" $((ccy + h + 16 * (attempt - 1))) "$ccz" "$radius"
+                    done
+                done | sort -u)
+            [ -n "$found" ] && positions+="$found"$'\n'
+        done
+        positions=$(printf '%s' "$positions" | sed '/^$/d' | sort -u)
+        [ -n "$positions" ] && break
+        where=$(ctl state 2>/dev/null | jq -r '.player.block_pos | @tsv' 2>/dev/null || true)
+        echo "$label: no $block seen yet at attempt $attempt (chunks loading at $cx $cy $cz; player at ${where:-unknown}); re-forceloading"
+        ctl command "forceload add $((cx - 16)) $((cz - 16)) $((cx + 16)) $((cz + 16))" >/dev/null 2>&1 || true
+        ctl wait 60 >/dev/null
+    done
+    [ -n "$positions" ] || fail "$label: no $block found near $cx $cy $cz"
+    local matches=() match nmatches=0 ntried=0
+    while read -r px py pz; do
+        [ -n "$px" ] || continue
+        lt=$(data_get "$px" "$py" "$pz" LootTable)
+        echo "$label: $block at $px $py $pz LootTable reply: $lt"
+        case "$lt" in
+            *"$table"*) matches+=("$px $py $pz") ;;
+        esac
+    done <<EOF
+$positions
+EOF
+    nmatches=${#matches[@]}
+    [ "$nmatches" -gt 0 ] || fail "$label: no placed $block names LootTable $table (candidates: $positions)"
+    echo "$label: $nmatches placed $block container(s) name $table; trying them in order"
+    items=""
+    # Candidate stand cells: a cube around the container, ordered by the
+    # eye-to-block distance the interact reach actually measures (integer
+    # score: 16*(dx^2+dz^2) + (4*dy+4)^2, eye 1.62 above the feet and the
+    # block centre 0.5 above its floor; <= 400 is the 5.0 reach), keeping
+    # only cells whose feet AND head are air and whose block below the
+    # feet is solid. A mid-air cell drops the player before the interact
+    # (measured on the medium_house chest: the first air cell was 6.8
+    # blocks away by the time it was used), and cells enclosed by the
+    # house's blocks are refused by the game's own face-visibility check.
+    # The medium_house chest's only standable line-of-sight cells are
+    # (-1,-2,-4)/(1,-2,-4) at 4.22 blocks in template space (measured with
+    # tools/nbt.py), so the cube reaches 4 and 3 below.
+    cands=$(for ox in -4 -3 -2 -1 0 1 2 3 4; do
+        for oy in -3 -2 -1 0 1 2 3; do
+            for oz in -4 -3 -2 -1 0 1 2 3 4; do
+                d16=$((16 * (ox * ox + oz * oz) + (4 * oy + 4) * (4 * oy + 4)))
+                [ "$d16" -le 400 ] || continue
+                printf '%s %s %s %s\n' "$d16" "$ox" "$oy" "$oz"
+            done
+        done
+    done | sort -n -k1,1 | cut -d' ' -f2-)
+    # The medium_house chest's only standable line-of-sight cells are
+    # (+-1,-2,+-4) in template space (measured with tools/nbt.py); a
+    # placement rotation/mirror may swap x and z, so both orientations are
+    # tried first, before the general scan. Even earlier: the cell right in
+    # front of each of the container's six faces (and one further out), whose
+    # ray reaches that face directly unless the side is walled in (the
+    # measured unopenable chest of run 49939172516 had no visible face from
+    # the distance-ordered cube at all).
+    local dx dy dz
+    prio=""
+    for d in "1 0 0" "-1 0 0" "0 1 0" "0 -1 0" "0 0 1" "0 0 -1"; do
+        read -r dx dy dz <<< "$d"
+        prio="$prio$dx $dy $dz"$'\n'"$((2 * dx)) $((2 * dy)) $((2 * dz))"$'\n'
+    done
+    for ox in -1 1; do
+        for oz in -4 4; do
+            prio="$prio$ox -2 $oz"$'\n'"$oz -2 $ox"$'\n'
+        done
+    done
+    cands="$prio$cands"
+    # One container at a time: an enclosed chest (no visible face from any
+    # reachable cell, measured on the small_arena, run 49939172516) cannot be
+    # opened by hand, so move to the next matching container instead of
+    # failing on the first. At most 8 containers are tried.
+    for match in "${matches[@]}"; do
+        ntried=$((ntried + 1))
+        [ "$ntried" -le 8 ] || { echo "$label: tried 8 $table containers without an openable one; stopping the search"; break; }
+        read -r px py pz <<< "$match"
+        echo "$label: trying $block at $px $py $pz ($table)"
+        for pass in 1 2; do
+        tried=0
+        # Prefer stand cells in the container's own chunk: a tp into a chunk
+        # the client has not loaded snaps back to the last loaded position
+        # (measured: every stand-off of the first mega_fortress chest landed
+        # at the last find-block centre, 1856 71 64, run 50066217876), so the
+        # same-chunk cells are tried before the rest of the cube.
+        ordered=$(while read -r ox oy oz; do
+            [ -n "$ox" ] || continue
+            if [ $(( (px + ox) >> 4 )) -eq $(( px >> 4 )) ] && [ $(( (pz + oz) >> 4 )) -eq $(( pz >> 4 )) ]; then
+                echo "0 $ox $oy $oz"
+            else
+                echo "1 $ox $oy $oz"
+            fi
+        done <<EOF
+$cands
+EOF
+        )
+        ordered=$(printf '%s\n' "$ordered" | sort -n -k1,1 -s | cut -d' ' -f2-)
+        while read -r ox oy oz; do
+        [ -n "$ox" ] || continue
+        [ "$tried" -lt "$cap" ] || break
+        tx=$((px + ox)); ty=$((py + oy)); tz=$((pz + oz))
+        feet_json=$(ctl block "$tx" "$ty" "$tz" 2>/dev/null || true)
+        head_json=$(ctl block "$tx" $((ty + 1)) "$tz" 2>/dev/null || true)
+        # An unloaded chunk answers the default state (air) with
+        # "loaded":false; a tp there cannot hold, so never try it.
+        case "$feet_json" in *'"loaded":false'*) continue ;; esac
+        case "$head_json" in *'"loaded":false'*) continue ;; esac
+        feet=$(printf '%s' "$feet_json" | grep -oE 'minecraft:[a-z_]+' | head -1 || true)
+        head=$(printf '%s' "$head_json" | grep -oE 'minecraft:[a-z_]+' | head -1 || true)
+        floor=$(ctl block "$tx" $((ty - 1)) "$tz" 2>/dev/null | grep -oE 'minecraft:[a-z_]+' | head -1 || true)
+        case "$feet" in minecraft:air|minecraft:cave_air|minecraft:void_air) ;; *) continue ;; esac
+        case "$head" in minecraft:air|minecraft:cave_air|minecraft:void_air) ;; *) continue ;; esac
+        case "$floor" in ""|minecraft:air|minecraft:cave_air|minecraft:void_air) continue ;; esac
+        tried=$((tried + 1))
+        ctl tp "$tx" "$ty" "$tz" >/dev/null
+        ctl wait 10 >/dev/null
+        # The tp can fail to hold (a cell over a drop lets the player fall
+        # tens of blocks inside an arena, measured run 49961485130: the
+        # chest read "19.9 blocks away" from a cell 1 block from it). Measure
+        # where the player actually is and skip the interact when the chest
+        # is then out of the 5.0 reach.
+        landed=$(ctl state 2>/dev/null | jq -r '.player.position | @tsv' 2>/dev/null || true)
+        lx=$tx ly=$ty lz=$tz
+        [ -n "$landed" ] && read -r lx ly lz <<< "$landed"
+        in_reach=$(awk -v x="$lx" -v y="$ly" -v z="$lz" -v px="$px" -v py="$py" -v pz="$pz" 'BEGIN{
+            dx=(px+0.5)-x; dy=(py+0.5)-(y+1.62); dz=(pz+0.5)-z;
+            printf "%d", ((dx*dx+dy*dy+dz*dz) <= 25.0) }')
+        if [ "$in_reach" != 1 ]; then
+            echo "$label: tp to $tx $ty $tz landed at ${landed:-unknown}, out of reach of $px $py $pz; skipping this stand-off"
+            continue
+        fi
+        ctl look-at-block "$px" "$py" "$pz" >/dev/null 2>&1 || true
+        out=$(ctl interact "$px" "$py" "$pz" 2>&1 || true)
+        echo "$label: interact from offset $ox $oy $oz (stand $tx $ty $tz): $out"
+        ctl wait 20 >/dev/null
+        cjson=$(ctl container "$px" "$py" "$pz" 2>&1 || true)
+        echo "$label: container at $px $py $pz: $cjson"
+        items=$(printf '%s' "$cjson" \
+            | jq -r '[(.slots // .result.slots // [])[]? | select(. != null) | "\((.item // .id // .name)) \(.count // 1)"] | join(", ")' 2>/dev/null || true)
+        ctl close >/dev/null 2>&1 || true
+        [ -n "$items" ] && break
+        echo "$label: container still empty from offset $ox $oy $oz; trying the next stand-off"
+    done <<EOF
+$ordered
+EOF
+        [ -n "$items" ] && break
+        # ROLL_CLEAR_ABOVE=1 (slice 24: the arena display chests sit under a
+        # purple_stained_glass floor with no hand-visible face): after the
+        # first full pass failed, clear the non-air cells directly above the
+        # container, as a player would break the decorative glass, and retry
+        # once. The cell just above the container then has the container
+        # itself as its solid floor, so it is a valid stand cell.
+        if [ "${ROLL_CLEAR_ABOVE:-0}" = 1 ] && [ "$pass" = 1 ]; then
+            local dy cid cleared=0
+            for dy in 1 2; do
+                cid=$(ctl_block_id "$px" $((py + dy)) "$pz")
+                case "$cid" in
+                    ""|minecraft:air|minecraft:cave_air|minecraft:void_air) ;;
+                    *)
+                        echo "$label: clearing $cid at $px $((py + dy)) $pz above the $table container (decorative seal; a player would break it)"
+                        ctl command "setblock $px $((py + dy)) $pz air" >/dev/null
+                        cleared=1
+                        ;;
+                esac
+            done
+            if [ "$cleared" = 1 ]; then
+                echo "$label: retrying the $table container at $px $py $pz after clearing above"
+                continue
+            fi
+        fi
+        break
+        done
+        [ -n "$items" ] && break
+        echo "$label: no stand-off opened the $table container at $px $py $pz; trying the next one"
+    done
+    [ -n "$items" ] || fail "$label: no $table container could be opened and rolled (tried $ntried)"
+    echo "$label contents: $items"
+    for entry in $(printf '%s' "$items" | tr ',' ' '); do
+        case "$entry" in
+            minecraft:*|*:*) ;;
+            [0-9]*) continue ;;
+            *) entry="minecraft:$entry" ;;
+        esac
+        case " $union " in
+            *" $entry "*) ;;
+            *) echo "$label: item outside the union: $entry"; ok=0 ;;
+        esac
+    done
+    [ "$ok" = 1 ] || fail "$label rolled an item outside the carried union: $items"
+    ROLLED_POS="$px $py $pz"
+    ROLLED_ITEMS="$items"
+}
+
+# block_loaded <x> <y> <z>: the block id once the position reports
+# loaded:true. An unloaded chunk answers the default state (air) with
+# `"loaded":false` (slice-23 lesson), and the client's copy lags a server
+# setblock by a tick or two, so read with retries instead of trusting one reply.
+block_loaded() {
+    local x=$1 y=$2 z=$3 reply id try
+    id=""
+    for try in 1 2 3 4 5 6; do
+        reply=$(ctl block "$x" "$y" "$z" 2>/dev/null || true)
+        id=$(printf '%s' "$reply" | grep -oE 'minecraft:[a-z_0-9]+' | head -1 || true)
+        case "$reply" in
+            *'"loaded":false'*) ;;
+            *) echo "$id"; return 0 ;;
+        esac
+        ctl wait 5 >/dev/null
+    done
+    echo "$id"
+}
+
+# cell_is_block_entity <x> <y> <z>: true when the position holds a block entity
+# (vault, chest, spawner, trial spawner, barrel...). Read server-side with
+# `data get block`, which answers regardless of what the client has loaded, so a
+# carve never destroys a container or another vault.
+cell_is_block_entity() {
+    local reply
+    reply=$(data_get "$1" "$2" "$3")
+    case "$reply" in
+        *'has the following block data'*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# roll_vault <label> <LootTable id> <union> <key item> <vault positions text>
+# Opens one placed vault carrying <LootTable id> and asserts its rolled reward
+# is non-empty and wholly inside <union>. A vault is not a container at the
+# pin (`BlockEntity::Vault` answers `&mut []` from slots_mut in containers.rs),
+# so the roll is read from the vault's own `server_data.items_to_eject` and the
+# item entities it throws. The vault only reads `active` while a non-rewarded
+# player's BLOCK position is within its 4.0 activation range
+# (horizon-client-render/src/vault.rs, update_connected_players). The arena
+# vaults sit in sealed niches whose client chunks load late, so the search
+# carves a two-high pocket around the vault first (distance 1 then 2, all four
+# horizontal directions, floor made solid, never a block entity), teleports
+# into it, and only then reads the block state with loaded-aware retries; the
+# natural cube is the fallback, ordered same-chunk-first. Every stand-off logs
+# its landed position and the state read. Sets ROLLED_POS and ROLLED_ITEMS.
+ROLLED_POS=""
+ROLLED_ITEMS=""
+roll_vault() {
+    local label=$1 table=$2 union=$3 key=$4 positions=$5
+    local vx vy vz lt cfg_key facing fx fz prio cands ordered kind a b c d2 ux uz pair
+    local tx ty tz feet head floor tried landed lx ly lz in_reach st st_json try out ej ej_now entry
+    local ids ents seen ok cleared left rw cjson key_put sel held i dist fid
+    cands=$(for ox in -3 -2 -1 0 1 2 3; do
+        for oy in -3 -2 -1 0 1 2; do
+            for oz in -3 -2 -1 0 1 2 3; do
+                d2=$((ox * ox + oy * oy + oz * oz))
+                if [ "$d2" -ge 5 ] && [ "$d2" -le 15 ]; then
+                    printf 'N %s %s %s\n' "$ox" "$oy" "$oz"
+                fi
+            done
+        done
+    done)
+    while read -r vx vy vz; do
+        [ -n "$vx" ] || continue
+        lt=$(data_get "$vx" "$vy" "$vz" config.loot_table)
+        case "$lt" in
+            *"\"$table\""*) ;;
+            *) continue ;;
+        esac
+        echo "$label: vault at $vx $vy $vz names loot_table $table (reply: $lt)"
+        # The brief's literal vehicle, measured and recorded: a vault has no
+        # container slots at the pin (`BlockEntity::Vault(_) => &mut []` in
+        # slots_mut), so this reply is empty by design and the assertion below
+        # uses the vault's own reward path instead.
+        cjson=$(ctl container "$vx" "$vy" "$vz" 2>&1 || true)
+        echo "$label: ctl container at $vx $vy $vz (literal brief vehicle): $cjson"
+        rw=$(data_get "$vx" "$vy" "$vz" server_data.rewarded_players)
+        case "$rw" in
+            *'I;'*) echo "$label: vault at $vx $vy $vz already rewarded this player ($rw); skipping"; continue ;;
+        esac
+        cfg_key=$(data_get "$vx" "$vy" "$vz" config.key_item)
+        echo "$label: vault at $vx $vy $vz config.key_item: $cfg_key"
+        case "$cfg_key" in
+            *"\"$key\""*) ;;
+            *) fail "$label: vault at $vx $vy $vz expects key ${cfg_key:-unknown}, not $key" ;;
+        esac
+        # A vault rewards each player once and throws its stacks on the floor:
+        # the arena vaults sit a few blocks apart, so clear leftovers first and
+        # prove the box is empty, keeping this roll's entities its own.
+        cleared=$(ctl command "kill @e[type=minecraft:item]" | jq -r '.chat | join("\n")')
+        echo "$label: cleared item entities before the roll: $cleared"
+        ctl wait 2 >/dev/null
+        left=$(ctl entities 8 minecraft:item | jq -r '.entities | length' 2>/dev/null || echo unknown)
+        echo "$label: item entities left within 8: $left"
+        [ "$left" = 0 ] || fail "$label: $left item entities remain before the roll; the box is not clean"
+        # Put the key in the held slot directly: `give` can land in the main
+        # inventory once the hotbar fills (measured, run 50266096789:
+        # "could not select minecraft:trial_key in the hotbar"), and
+        # `select ITEM` only searches hotbar slots 1-9.
+        key_put=$(ctl command "item replace entity @s hotbar.0 with $key" | jq -r '.chat | join("\n")')
+        echo "$label: put the key in the held slot: $key_put"
+        # The server writes the slot, the client hears of it a tick or two
+        # later (measured, runs 50266096789/50283596804: select right after the
+        # replace still read the previous key or null), so poll the held stack.
+        held="none"
+        for try in 1 2 3 4 5 6; do
+            sel=$(ctl select 1 2>&1 || true)
+            echo "$label: select hotbar 1 (try $try): $sel"
+            held=$(printf '%s' "$sel" | jq -r '.held.item // "none"' 2>/dev/null || echo none)
+            if [ "$held" = "$key" ]; then break; fi
+            ctl wait 5 >/dev/null
+        done
+        if [ "$held" != "$key" ]; then
+            echo "$label: the held item reads $held, not $key; trying the next vault"
+            continue
+        fi
+        # The facing is a client read and may answer unloaded; the four
+        # directions below cover every face anyway.
+        facing=$(ctl block "$vx" "$vy" "$vz" 2>/dev/null | grep -oE 'facing=[a-z]+' | head -1 | cut -d= -f2 || true)
+        case "$facing" in
+            north) fx=0; fz=-1 ;;
+            south) fx=0; fz=1 ;;
+            east) fx=1; fz=0 ;;
+            west) fx=-1; fz=0 ;;
+            *) fx=1; fz=0 ;;
+        esac
+        echo "$label: vault at $vx $vy $vz faces ${facing:-unknown} (front offset $fx 0 $fz)"
+        # Candidate order: carved pockets around the vault (the face a player's
+        # use path reaches first, then the other three), then the natural cube
+        # ordered same-chunk-first (a tp into an unloaded chunk snaps back).
+        prio=""
+        for pair in "$fx:$fz" "$(( -fx )):$(( -fz ))" "$fz:$(( -fx ))" "$(( -fz )):$fx"; do
+            ux=${pair%%:*}; uz=${pair##*:}
+            for dist in 1 2; do
+                prio="$prio"F" $dist $((ux * dist)) $((uz * dist))"$'\n'
+            done
+        done
+        ordered=$(while read -r kind a b c; do
+            [ -n "$kind" ] || continue
+            if [ $(( (vx + a) >> 4 )) -eq $(( vx >> 4 )) ] && [ $(( (vz + c) >> 4 )) -eq $(( vz >> 4 )) ]; then
+                echo "0 $kind $a $b $c"
+            else
+                echo "1 $kind $a $b $c"
+            fi
+        done <<EOF
+$cands
+EOF
+        )
+        ordered=$(printf '%s\n' "$ordered" | sort -n -k1,1 -s | cut -d' ' -f2-)
+        prio="$prio$ordered"$'\n'
+        tried=0
+        ok=0
+        while read -r kind a b c; do
+            [ -n "$kind" ] || continue
+            if [ "$kind" = N ] && [ "$tried" -ge 8 ]; then break; fi
+            case "$kind" in
+                F) tx=$((vx + b)); ty=$vy; tz=$((vz + c)) ;;
+                N) tx=$((vx + a)); ty=$((vy + b)); tz=$((vz + c)) ;;
+                *) echo "$label: unknown stand-off record '$kind $a $b $c'; skipping"; continue ;;
+            esac
+            if [ "$kind" = F ]; then
+                if cell_is_block_entity "$tx" "$ty" "$tz"; then
+                    echo "$label: cell $tx $ty $tz holds a block entity; not carving it"
+                    continue
+                fi
+                echo "$label: carving a two-high pocket at $tx $ty $tz (distance $a)"
+                ctl command "setblock $tx $ty $tz air" >/dev/null 2>&1 || true
+                ctl command "setblock $tx $((ty + 1)) $tz air" >/dev/null 2>&1 || true
+                if ! cell_is_block_entity "$tx" $((ty - 1)) "$tz"; then
+                    ctl command "setblock $tx $((ty - 1)) $tz minecraft:nether_bricks" >/dev/null 2>&1 || true
+                fi
+                ctl wait 2 >/dev/null
+            else
+                fid=$(block_loaded "$tx" $((ty - 1)) "$tz")
+                case "$fid" in
+                    ""|minecraft:air|minecraft:cave_air|minecraft:void_air) continue ;;
+                esac
+                feet=$(block_loaded "$tx" "$ty" "$tz")
+                case "$feet" in
+                    minecraft:air|minecraft:cave_air|minecraft:void_air) ;;
+                    *) continue ;;
+                esac
+                head=$(block_loaded "$tx" $((ty + 1)) "$tz")
+                case "$head" in
+                    minecraft:air|minecraft:cave_air|minecraft:void_air) ;;
+                    *) continue ;;
+                esac
+            fi
+            tried=$((tried + 1))
+            ctl tp "$tx" "$ty" "$tz" >/dev/null
+            ctl wait 10 >/dev/null
+            landed=$(ctl state 2>/dev/null | jq -r '.player.position | @tsv' 2>/dev/null || true)
+            lx=$tx; ly=$ty; lz=$tz
+            if [ -n "$landed" ]; then read -r lx ly lz <<< "$landed"; fi
+            echo "$label: stand $tx $ty $tz -> landed $lx $ly $lz"
+            in_reach=$(awk -v x="$lx" -v y="$ly" -v z="$lz" -v px="$vx" -v py="$vy" -v pz="$vz" 'BEGIN{
+                dx=(px+0.5)-x; dy=(py+0.5)-(y+1.62); dz=(pz+0.5)-z;
+                printf "%d", ((dx*dx+dy*dy+dz*dz) <= 25.0) }')
+            if [ "$in_reach" != 1 ]; then
+                echo "$label: tp to $tx $ty $tz landed at ${landed:-unknown}, out of reach of $vx $vy $vz; skipping this stand-off"
+                continue
+            fi
+            st=""
+            for try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+                st_json=$(ctl block "$vx" "$vy" "$vz" 2>/dev/null || true)
+                case "$st_json" in
+                    *'"loaded":false'*) st="" ;;
+                    *) st=$(printf '%s' "$st_json" | grep -oE 'vault_state=[a-z]+' | head -1 || true) ;;
+                esac
+                case "$st" in
+                    vault_state=active|vault_state=unlocking|vault_state=ejecting) break ;;
+                esac
+                ctl wait 10 >/dev/null
+            done
+            echo "$label: vault at $vx $vy $vz state from stand-off $tx $ty $tz: ${st:-unreadable}"
+            case "$st" in
+                vault_state=active|vault_state=unlocking|vault_state=ejecting) ;;
+                *)
+                    echo "$label: vault at $vx $vy $vz is not active from $tx $ty $tz; trying the next stand-off"
+                    continue ;;
+            esac
+            ctl look-at-block "$vx" "$vy" "$vz" >/dev/null 2>&1 || true
+            out=$(ctl interact "$vx" "$vy" "$vz" 2>&1 || true)
+            echo "$label: interact from stand $tx $ty $tz (offset $a $b $c): $out"
+            ctl wait 3 >/dev/null
+            ej=$(data_get "$vx" "$vy" "$vz" server_data.items_to_eject)
+            echo "$label: server_data.items_to_eject right after the key: $ej"
+            case "$ej" in
+                *'id:'*) ;;
+                *) echo "$label: the vault took no key from $tx $ty $tz; trying the next stand-off"; continue ;;
+            esac
+            ids=$(printf '%s' "$ej" | grep -oE 'id: "[a-z0-9_:]+"' | sed 's/id: //; s/"//g' | sort -u | tr '\n' ' ')
+            echo "$label: rolled stacks in server_data.items_to_eject: $ids"
+            seen="$ids"
+            for try in $(seq 1 60); do
+                ents=$(ctl entities 8 minecraft:item | jq -r '.entities[]? | select(.kind=="item") | .item.item' 2>/dev/null || true)
+                if [ -n "$ents" ]; then seen="$seen $ents"; fi
+                ej_now=$(data_get "$vx" "$vy" "$vz" server_data.items_to_eject)
+                case "$ej_now" in
+                    *'id:'*) ;;
+                    *) if [ -n "$ents" ]; then break; fi ;;
+                esac
+                ctl wait 10 >/dev/null
+            done
+            ROLLED_POS="$vx $vy $vz"
+            ROLLED_ITEMS=$(printf '%s\n' $seen | sort -u | tr '\n' ' ')
+            echo "$label: ejected item ids collected: $ROLLED_ITEMS"
+            for entry in $ROLLED_ITEMS; do
+                case " $union " in
+                    *" $entry "*) ;;
+                    *) fail "$label: item $entry is outside the carried union ($union)" ;;
+                esac
+            done
+            ok=1
+            break
+        done <<EOF_STAND
+$prio
+EOF_STAND
+        if [ "$ok" = 1 ]; then break; fi
+    done <<EOF_POS
+$positions
+EOF_POS
+    [ "$ok" = 1 ] || fail "$label: no placed vault carrying $table could be opened and rolled"
+}
+
+# --- slice 26: trial-spawner reward helpers --------------------------------
+# The pin's trial spawner (crates/horizon-client/src/mobs/trial_spawner.rs)
+# detects only non-creative players (NO_CREATIVE_PLAYERS), spawns its waves
+# while one stands in range with line of sight, and ejects its config's
+# loot_tables_to_eject 40 ticks after the last tracked mob is gone. These
+# helpers drive one placed arena spawner at a time.
+
+# trial_state_at <x> <y> <z>: "<trial_spawner_state> <ominous>" from the
+# block's properties, or "" when the position is not loaded.
+trial_state_at() {
+    local reply st om
+    reply=$(ctl block "$1" "$2" "$3" 2>/dev/null || true)
+    case "$reply" in
+        *'"loaded":false'*) echo ""; return 0 ;;
+    esac
+    st=$(printf '%s' "$reply" | grep -oE 'trial_spawner_state=[a-z_]+' | head -1 | cut -d= -f2 || true)
+    om=$(printf '%s' "$reply" | grep -oE 'ominous=(true|false)' | head -1 | cut -d= -f2 || true)
+    echo "${st:-unknown} ${om:-unknown}"
+}
+
+# trial_positions_naming <positions text> <config key> <loot table id>: the
+# spawner positions whose config names the carried table.
+trial_positions_naming() {
+    local positions=$1 key=$2 loot=$3 x y z v
+    while read -r x y z; do
+        [ -n "$x" ] || continue
+        ctl tp $((x + 2)) $((y + 1)) "$z" >/dev/null
+        ctl wait 5 >/dev/null
+        v=$(data_get "$x" "$y" "$z" "$key")
+        case "$v" in
+            *"$loot"*) echo "$x $y $z" ;;
+        esac
+    done <<EOF
+$positions
+EOF
+}
+
+# hold_tp <x> <y> <z>: teleport until the position sticks. A tp to a chunk the
+# client has not loaded (or, in survival, a long jump the server refuses) snaps
+# back to the last loaded position (measured: 250 blocks back to the other
+# arena in the slice-26 runs); retrying lets the chunk load settle. Echoes the
+# landed position; returns 1 when it never held within a few blocks.
+hold_tp() {
+    local x=$1 y=$2 z=$3 try lx ly lz
+    for try in 1 2 3 4 5 6 7 8 9 10; do
+        if [ "$try" -le 4 ]; then
+            ctl tp "$x" "$y" "$z" >/dev/null
+        else
+            # The vanilla command path as the fallback: some long jumps are
+            # refused for the direct move but accepted by the server command.
+            ctl command "tp @s $x $y $z" >/dev/null 2>&1 || true
+        fi
+        ctl wait 10 >/dev/null
+        lx= ly= lz=
+        read -r lx ly lz <<< "$(ctl state 2>/dev/null | jq -r '.player.block_pos | @tsv' 2>/dev/null || true)" || true
+        if [ -n "$lx" ] && [ $(((lx - x) * (lx - x) + (ly - y) * (ly - y) + (lz - z) * (lz - z))) -le 16 ]; then
+            echo "tp to $x $y $z held at $lx $ly $lz after $try attempt(s)"
+            return 0
+        fi
+        echo "tp to $x $y $z did not hold (at ${lx:-?} ${ly:-?} ${lz:-?}), retry $try"
+    done
+    return 1
+}
+
+# trial_step_away <x> <y> <z>: move the player a few blocks off the spawner so
+# the ejected stacks are not picked up; a cell with air feet+head is preferred.
+trial_step_away() {
+    local x=$1 y=$2 z=$3 off ox oy oz tx ty tz feet head
+    for off in "4 0 0" "-4 0 0" "0 0 4" "0 0 -4" "4 1 0" "-4 1 0" "0 1 4" "0 1 -4"; do
+        read -r ox oy oz <<< "$off"
+        tx=$((x + ox)); ty=$((y + oy)); tz=$((z + oz))
+        feet=$(block_loaded "$tx" "$ty" "$tz")
+        case "$feet" in minecraft:air|minecraft:cave_air|minecraft:void_air) ;; *) continue ;; esac
+        head=$(block_loaded "$tx" $((ty + 1)) "$tz")
+        case "$head" in minecraft:air|minecraft:cave_air|minecraft:void_air) ;; *) continue ;; esac
+        ctl tp "$tx" "$ty" "$tz" >/dev/null
+        echo "stepped away to $tx $ty $tz for the reward ejection"
+        return 0
+    done
+    echo "no air cell 4 blocks off the spawner; staying at the stand cell"
+}
+
+# trial_carve <x> <y> <z>: last resort when an active spawner adds no mob for
+# 30 rounds: open a 5x4x5 air chamber around it (a player would mine the room
+# open), keeping the spawner and every block entity, and lay a floor.
+trial_carve() {
+    local x=$1 y=$2 z=$3 ox oy oz tx ty tz
+    for ox in -2 -1 0 1 2; do
+        for oy in -1 0 1 2; do
+            for oz in -2 -1 0 1 2; do
+                [ "$ox" = 0 ] && [ "$oy" = 0 ] && [ "$oz" = 0 ] && continue
+                tx=$((x + ox)); ty=$((y + oy)); tz=$((z + oz))
+                if cell_is_block_entity "$tx" "$ty" "$tz"; then continue; fi
+                ctl command "setblock $tx $ty $tz air" >/dev/null 2>&1 || true
+            done
+        done
+    done
+    ctl command "fill $((x - 2)) $((y - 2)) $((z - 2)) $((x + 2)) $((y - 2)) $((z + 2)) minecraft:nether_bricks replace minecraft:air" >/dev/null 2>&1 || true
+}
+
+# trial_stand_cell <label> <x> <y> <z> <0|1>: try stand cells around the
+# spawner until the block reads active (and ominous when 1) with the player
+# registered; the state transition is the oracle for detection + line of
+# sight. Sets TRIAL_STAND.
+TRIAL_STAND=""
+trial_stand_cell() {
+    local label=$1 x=$2 y=$3 z=$4 want=$5 offs ox oy oz tx ty tz feet head st om rp try landed lx ly lz dx dy dz tries=0 skips=0
+    TRIAL_STAND=""
+    # The caller has already brought the player next to the spawner
+    # (trial_run: a verified tp in creative, then survival): ctl block is a
+    # client read, and a chunk the client never loaded answers "loaded":false.
+    # Candidate cells: air for feet and head; the floor is not required --
+    # the player may fall to it, and the landed position is checked against
+    # the spawner's 14-block detection range afterwards.
+    offs=$(for oy in 0 1 -1 2; do
+        for ox in -4 -3 -2 -1 0 1 2 3 4; do
+            for oz in -4 -3 -2 -1 0 1 2 3 4; do
+                [ "$ox" = 0 ] && [ "$oz" = 0 ] && continue
+                d=$((ox * ox + oz * oz + oy * oy * 4))
+                [ "$d" -le 20 ] || continue
+                printf '%s %s %s\n' "$ox" "$oy" "$oz"
+            done
+        done
+    done | awk '{ d=$1*$1+$3*$3+4*$2*$2; printf "%d %s %s %s\n", d, $1, $2, $3 }' | sort -n -k1,1 | cut -d' ' -f2-)
+    # One triple per line: read them line-wise (an unquoted `for` would split
+    # each triple into words and pair them with stale values).
+    while read -r ox oy oz; do
+        [ "$tries" -lt 60 ] || break
+        tx=$((x + ox)); ty=$((y + oy)); tz=$((z + oz))
+        feet=$(block_loaded "$tx" "$ty" "$tz")
+        case "$feet" in
+            minecraft:air|minecraft:cave_air|minecraft:void_air) ;;
+            *)
+                skips=$((skips + 1))
+                [ "$skips" -le 8 ] && echo "$label: stand $tx $ty $tz ($ox $oy $oz): feet cell is ${feet:-unloaded}, skipping"
+                continue ;;
+        esac
+        head=$(block_loaded "$tx" $((ty + 1)) "$tz")
+        case "$head" in
+            minecraft:air|minecraft:cave_air|minecraft:void_air) ;;
+            *)
+                skips=$((skips + 1))
+                [ "$skips" -le 8 ] && echo "$label: stand $tx $ty $tz ($ox $oy $oz): head cell is ${head:-unloaded}, skipping"
+                continue ;;
+        esac
+        tries=$((tries + 1))
+        ctl tp "$tx" "$ty" "$tz" >/dev/null
+        ctl wait 20 >/dev/null
+        lx=$tx ly=$ty lz=$tz
+        landed=$(ctl state 2>/dev/null | jq -r '.player.block_pos | @tsv' 2>/dev/null || true)
+        if [ -n "$landed" ]; then read -r lx ly lz <<< "$landed"; fi
+        dx=$((lx - x)); dy=$((ly - y)); dz=$((lz - z))
+        if [ $((dx * dx + dy * dy + dz * dz)) -gt 169 ]; then
+            echo "$label: stand $tx $ty $tz landed at $lx $ly $lz, beyond 13 of the spawner; skipping"
+            continue
+        fi
+        echo "$label: stand $tx $ty $tz ($ox $oy $oz) -> landed $lx $ly $lz"
+        for try in 1 2 3 4; do
+            st=unknown om=unknown rp=""
+            read -r st om <<< "$(trial_state_at "$x" "$y" "$z")" || true
+            rp=$(data_get "$x" "$y" "$z" registered_players)
+            echo "$label: state $st ominous $om registered_players: $rp"
+            # active alone is not proof: a template spawner can start active.
+            # The player must be registered too, or the reward path would
+            # close its shutter with no reward when the waves end.
+            if [ "$st" = active ] && { [ "$want" = 0 ] || [ "$om" = true ]; } \
+                && printf '%s' "$rp" | grep -q 'I;'; then
+                TRIAL_STAND="$lx $ly $lz"
+                return 0
+            fi
+            ctl wait 20 >/dev/null
+        done
+    done <<EOF
+$offs
+EOF
+    return 1
+}
+
+# trial_fight <label> <x> <y> <z>: kills the spawner's wave mobs until it
+# leaves active for the reward states. ctl hunt (walk + hit, collects drops)
+# first; a bounded /kill only for a mob the walker could not reach, counted
+# and logged. Clears the mob drops and steps away before the ejection.
+trial_fight() {
+    local label=$1 x=$2 y=$3 z=$4 round st om mobs mid ty picked=0 cmd_killed=0 idle=0 prepped=0
+    for round in $(seq 1 150); do
+        st=unknown om=unknown
+        read -r st om <<< "$(trial_state_at "$x" "$y" "$z")" || true
+        # A hunt can walk the player away from the spawner; come back so the
+        # next mob list (radius 16 around the player) still sees the waves.
+        if [ -n "$TRIAL_STAND" ]; then ctl tp $TRIAL_STAND >/dev/null 2>&1 || true; fi
+        case "$st" in
+            waiting_for_reward_ejection)
+                if [ "$prepped" = 0 ]; then
+                    prepped=1
+                    echo "$label: wave done (state $st after $picked player kills + $cmd_killed command kills); removing leftovers, clearing mob drops and stepping away before the reward"
+                    # Anything still alive can die later and drop loot into the box,
+                    # and the ominous item spawner can still release its item: remove
+                    # both now, then clear the drops twice (their loot lands a tick
+                    # or two after the kill) -- the reward ejection is 40 ticks away.
+                    ctl command "kill @e[type=!player,distance=..32]" >/dev/null 2>&1 || true
+                    ctl wait 5 >/dev/null
+                    ctl command "kill @e[type=minecraft:item,distance=..64]" >/dev/null 2>&1 || true
+                    trial_step_away "$x" "$y" "$z"
+                    ctl wait 10 >/dev/null
+                    ctl command "kill @e[type=minecraft:item,distance=..64]" >/dev/null 2>&1 || true
+                fi
+                ;;
+            ejecting_reward|cooldown)
+                echo "$label: the spawner left active (state $st) after $picked player kills + $cmd_killed command kills"
+                [ "$prepped" = 1 ] || trial_step_away "$x" "$y" "$z"
+                return 0
+                ;;
+        esac
+        mobs=$(ctl entities 16 2>/dev/null | jq -r --argjson sx "$x" --argjson sy "$y" --argjson sz "$z" '(.entities // [])[] | select(.kind=="mob") | select((((.pos[0]-$sx)*(.pos[0]-$sx)) + ((.pos[1]-$sy)*(.pos[1]-$sy)) + ((.pos[2]-$sz)*(.pos[2]-$sz))) <= 144) | "\(.id) \(.type)"' 2>/dev/null || true)
+        if [ -z "$mobs" ]; then
+            idle=$((idle + 1))
+            if [ "$idle" -ge 30 ] && [ "$st" = active ]; then
+                echo "$label: 30 rounds with no mob near the spawner while active; carving a chamber (last resort, recorded)"
+                trial_carve "$x" "$y" "$z"
+                idle=0
+            fi
+            ctl wait 10 >/dev/null
+            continue
+        fi
+        idle=0
+        while read -r mid ty; do
+            [ -n "$mid" ] || continue
+            echo "$label: wave mob $mid $ty"
+            if ctl hunt "$mid" --timeout 15 >/dev/null 2>&1; then
+                picked=$((picked + 1))
+            else
+                echo "$label: hunt of $mid failed; trying one attack"
+                if ctl attack "$mid" >/dev/null 2>&1; then
+                    picked=$((picked + 1))
+                else
+                    echo "$label: attack of $mid failed too; removing it with the game's /kill (recorded)"
+                    ctl command "kill @e[type=$ty,distance=..24]" >/dev/null 2>&1 || true
+                    cmd_killed=$((cmd_killed + 1))
+                fi
+            fi
+        done <<EOF
+$mobs
+EOF
+        ctl wait 10 >/dev/null
+    done
+    return 1
+}
+
+# trial_reward <label> <x> <y> <z> <union> <table>: collects the ejected item
+# ids until the spawner cools down; asserts non-empty and wholly in the union.
+TRIAL_ITEMS=""
+trial_reward() {
+    local label=$1 x=$2 y=$3 z=$4 union=$5 table=$6 st om ids entry try seen="" settled=0
+    for try in $(seq 1 80); do
+        st=unknown om=unknown
+        read -r st om <<< "$(trial_state_at "$x" "$y" "$z")" || true
+        ids=$(ctl entities 12 minecraft:item 2>/dev/null | jq -r --argjson sx "$x" --argjson sy "$y" --argjson sz "$z" '.entities[]? | select(.kind=="item") | select((((.pos[0]-$sx)*(.pos[0]-$sx)) + ((.pos[1]-$sy)*(.pos[1]-$sy)) + ((.pos[2]-$sz)*(.pos[2]-$sz))) <= 9) | .item.item' 2>/dev/null || true)
+        [ -n "$ids" ] && seen="$seen $ids"
+        # Keep polling for a settling window after the state leaves
+        # ejecting_reward: the block state syncs before the spawned item
+        # entities reach the client (measured 2026-12-19: a mob-drop bone
+        # was seen and the loop broke before the reward stacks appeared).
+        case "$st" in
+            cooldown|waiting_for_players|inactive)
+                settled=$((settled + 1))
+                [ "$settled" -ge 8 ] && break ;;
+            *) settled=0 ;;
+        esac
+        ctl wait 10 >/dev/null
+    done
+    TRIAL_ITEMS=$(printf '%s\n' $seen | sort -u | tr '\n' ' ' | sed 's/ $//')
+    echo "$label: ejected item ids collected from the ground: ${TRIAL_ITEMS:-none} (state $st)"
+    [ -n "$TRIAL_ITEMS" ] || fail "$label: the trial spawner ejected nothing for $table (state $st); the reward path did not run"
+    for entry in $TRIAL_ITEMS; do
+        case " $union " in
+            *" $entry "*) ;;
+            *) fail "$label: ejected item $entry is outside the carried $table union ($union)" ;;
+        esac
+    done
+    # Keep the next leg's box clean: the ejected stacks stay on the ground.
+    ctl command "kill @e[type=minecraft:item,distance=..64]" >/dev/null 2>&1 || true
+}
+
+# trial_run <label> <positions> <config key> <table> <union> <0|1>: tries each
+# candidate spawner until one completes config readback + activation + waves +
+# reward. Sets TRIAL_POS and TRIAL_ITEMS.
+TRIAL_USED=""
+trial_run() {
+    local label=$1 positions=$2 key=$3 table=$4 union=$5 want=$6 x y z cfg
+    [ -n "$positions" ] || fail "$label: no placed trial spawner names $table in its $key (the carried inline config is missing)"
+    while read -r x y z; do
+        [ -n "$x" ] || continue
+        case " $TRIAL_USED " in *" $x $y $z "*) continue ;; esac
+        echo "$label: trying the placed trial spawner at $x $y $z"
+        cfg=$(data_get "$x" "$y" "$z" "$key")
+        echo "$label: $x $y $z $key: $cfg"
+        case "$cfg" in
+            *"$table"*) ;;
+            *) echo "$label: $x $y $z does not name $table; skipping"; TRIAL_USED="$TRIAL_USED $x $y $z"; continue ;;
+        esac
+        # Approach in creative (a long tp is refused in survival, measured in
+        # the slice-26 runs: it snapped back to the other arena), then switch
+        # to survival only for the fight: the spawner ignores creative players.
+        ctl command "gamemode creative" >/dev/null 2>&1 || true
+        if ! hold_tp $((x + 2)) $((y + 1)) "$z"; then
+            echo "$label: could not hold a teleport near $x $y $z; trying the next one"
+            TRIAL_USED="$TRIAL_USED $x $y $z"
+            continue
+        fi
+        ctl command "gamemode survival" >/dev/null
+        if trial_stand_cell "$label" "$x" "$y" "$z" "$want" \
+            && trial_fight "$label" "$x" "$y" "$z"; then
+            trial_reward "$label" "$x" "$y" "$z" "$union" "$table"
+            ctl command "gamemode creative" >/dev/null 2>&1 || true
+            TRIAL_POS="$x $y $z"
+            TRIAL_USED="$TRIAL_USED $x $y $z"
+            return 0
+        fi
+        ctl command "gamemode creative" >/dev/null 2>&1 || true
+        echo "$label: the spawner at $x $y $z did not complete a wave cycle; trying the next one"
+        TRIAL_USED="$TRIAL_USED $x $y $z"
+    done <<EOF
+$positions
+EOF
+    fail "$label: no placed trial spawner could run a full wave cycle and eject $table"
 }
 
 say "leg $LEG: $GAME"
@@ -1479,6 +2508,52 @@ EOF
 echo "large vault readbacks naming loot_table $EXPECTED_LARGE_VAULT_MAIN: $LARGE_VAULT_MAIN_MATCHES; naming $EXPECTED_LARGE_VAULT_OMINOUS: $LARGE_VAULT_OMINOUS_MATCHES (first: ${LARGE_VAULT_FIRST_MATCH:-none})"
 [ $((LARGE_VAULT_MAIN_MATCHES + LARGE_VAULT_OMINOUS_MATCHES)) -ge 1 ] \
     || fail "no placed vault names loot_table $EXPECTED_LARGE_VAULT_MAIN or $EXPECTED_LARGE_VAULT_OMINOUS; the large_arena_pillars vault rule+edit processor did not run"
+
+say "BE7. trial-spawner reward tables ejected in game (the 4 tables the carried configs name)"
+echo "expected unions (carried tables, derived before playing: evidence/mns/repin-7ec3f5b/derivation-slice26.txt):"
+echo "  mns:spawners/dragon_arena/trial_reward_key (5 items): $TRIAL_DA_NORMAL_UNION"
+echo "  mns:spawners/dragon_arena/trial_reward_key_ominous (5 items): $TRIAL_DA_OMINOUS_UNION"
+echo "  mns:spawners/large_arena/trial_reward_key (5 items): $TRIAL_LA_NORMAL_UNION"
+echo "  mns:spawners/large_arena/trial_reward_key_ominous (5 items): $TRIAL_LA_OMINOUS_UNION"
+echo "the 4 trial_reward_consumables[_ominous] tables are named by no carried file: recorded unrollable"
+echo "pin mechanics: the trial spawner detects only NON-CREATIVE players (NO_CREATIVE_PLAYERS), spawns wave mobs while one stands in range with line of sight, and 40 ticks after the last tracked mob is gone ejects its loot_tables_to_eject, one roll per detected player every 30 ticks (crates/horizon-client/src/mobs/trial_spawner.rs DELAY_BEFORE_EJECT/TIME_BETWEEN_EJECTIONS)"
+DA_NORMAL_TRIALS=$(trial_positions_naming "$TRIALS" normal_config "$EXPECTED_TRIAL_NORMAL")
+DA_OMINOUS_TRIALS=$(trial_positions_naming "$TRIALS" ominous_config "$EXPECTED_TRIAL_OMINOUS")
+LA_NORMAL_TRIALS=$(trial_positions_naming "$LARGE_TRIALS" normal_config "$EXPECTED_LARGE_TRIAL_NORMAL")
+LA_OMINOUS_TRIALS=$(trial_positions_naming "$LARGE_TRIALS" ominous_config "$EXPECTED_LARGE_TRIAL_OMINOUS")
+count_pos() { printf '%s\n' "$1" | grep -c . || true; }
+echo "placed trial spawners naming each table: dragon normal $(count_pos "$DA_NORMAL_TRIALS"), dragon ominous $(count_pos "$DA_OMINOUS_TRIALS"), large normal $(count_pos "$LA_NORMAL_TRIALS"), large ominous $(count_pos "$LA_OMINOUS_TRIALS")"
+# The spawner ignores creative players, and survival damage would end the leg:
+# resistance 4 is 100 % reduction, strength 9 one-hit kills, fire resistance
+# covers blaze. Effects and the sword go on first, while still creative, so a
+# fall between the gamemode switch and the first stand cell cannot hurt.
+ctl command "difficulty normal" >/dev/null || true
+ctl command "gamerule spawn_mobs true" >/dev/null
+ctl command "effect give @s minecraft:resistance 3600 4 true" >/dev/null
+ctl command "effect give @s minecraft:regeneration 3600 2 true" >/dev/null
+ctl command "effect give @s minecraft:fire_resistance 3600 0 true" >/dev/null
+ctl command "effect give @s minecraft:strength 3600 9 true" >/dev/null
+ctl command "item replace entity @s hotbar.0 with minecraft:netherite_sword" >/dev/null
+ctl select 1 >/dev/null 2>&1 || true
+trial_run "BE7a dragon_arena trial reward (normal)" "$DA_NORMAL_TRIALS" normal_config "$EXPECTED_TRIAL_NORMAL" "$TRIAL_DA_NORMAL_UNION" 0
+DA_TRIAL_POS=$TRIAL_POS DA_TRIAL_ITEMS=$TRIAL_ITEMS
+trial_run "BE7b large_arena trial reward (normal)" "$LA_NORMAL_TRIALS" normal_config "$EXPECTED_LARGE_TRIAL_NORMAL" "$TRIAL_LA_NORMAL_UNION" 0
+LA_TRIAL_POS=$TRIAL_POS LA_TRIAL_ITEMS=$TRIAL_ITEMS
+# Bad Omen is what the ominous bottle grants; the spawner converts it to
+# Trial Omen and switches to its inline ominous config (ominous=true).
+ctl command "effect give @s minecraft:bad_omen 120 0 true" >/dev/null
+trial_run "BE7c dragon_arena trial reward (ominous)" "$DA_OMINOUS_TRIALS" ominous_config "$EXPECTED_TRIAL_OMINOUS" "$TRIAL_DA_OMINOUS_UNION" 1
+DA_OMINOUS_TRIAL_POS=$TRIAL_POS DA_OMINOUS_TRIAL_ITEMS=$TRIAL_ITEMS
+trial_run "BE7d large_arena trial reward (ominous)" "$LA_OMINOUS_TRIALS" ominous_config "$EXPECTED_LARGE_TRIAL_OMINOUS" "$TRIAL_LA_OMINOUS_UNION" 1
+LA_OMINOUS_TRIAL_POS=$TRIAL_POS LA_OMINOUS_TRIAL_ITEMS=$TRIAL_ITEMS
+ctl command "gamemode creative" >/dev/null
+ctl command "gamerule spawn_mobs false" >/dev/null
+ctl command "effect clear @s" >/dev/null 2>&1 || true
+ctl command "kill @e[type=!player,distance=..64]" >/dev/null 2>&1 || true
+
+if [ ${SELFTEST} = structure ]; then
+    fail "SELFTEST: the placed mns:dragon_arena trial spawner at $DA_TRIAL_POS ejected non-empty rewards wholly inside mns:spawners/dragon_arena/trial_reward_key ($DA_TRIAL_ITEMS), the placed mns:large_arena trial spawner at $LA_TRIAL_POS inside mns:spawners/large_arena/trial_reward_key ($LA_TRIAL_ITEMS), the ominous dragon spawner at $DA_OMINOUS_TRIAL_POS inside mns:spawners/dragon_arena/trial_reward_key_ominous ($DA_OMINOUS_TRIAL_ITEMS) and the ominous large spawner at $LA_OMINOUS_TRIAL_POS inside mns:spawners/large_arena/trial_reward_key_ominous ($LA_OMINOUS_TRIAL_ITEMS), so the assertion is alive (selftest, must fail) (selftest: must fail)"
+fi
 
 say "J. pillar-processor readback (horizon:pillar in large_arena_pillars)"
 echo "expected: trigger minecraft:orange_stained_glass at template y=0 becomes minecraft:chiseled_deepslate and grows a down column (length 128) of the pillar_state_randomizer {minecraft:deepslate (default), minecraft:cobbled_deepslate, minecraft:magma_block at y<=32} through the cells below the template (template-absent), with a floor block above the base"
@@ -3998,9 +5073,127 @@ echo "ctl block second readback at mns:very_small_nether_brick_3 second-block po
 
 
 if [ ${SELFTEST} = structure ]; then
-    say "selftest: the qualifying very_small_nether_brick_3 readbacks must fail the inverted assertion"
-    fail "SELFTEST: the placed mns:very_small_nether_brick_3 at anchor $VNB3_AX $VNB3_AY $VNB3_AZ carries $VNB3_AFTER cracked_nether_bricks (threshold 2, exact template 3), its signature position $VNB3_PX $VNB3_PY $VNB3_PZ reads $VNB3_READBACK by ctl block and its second-block position $VNB3_QX $VNB3_QY $VNB3_QZ reads $VNB3_READBACK2 by ctl block, so the assertion is alive"
+    say "selftest: leg BD assertion passed; the SELFTEST inversion now sits on leg BE"
 fi
+
+say "BE. carried loot tables rolled in game (mns:chests/uncommon, mns:chests/treasure)"
+echo "expected loot unions (carried tables): mns:chests/uncommon (32 items): $UNCOMMON_UNION"
+echo "expected loot unions (carried tables): mns:chests/treasure (21 items): $TREASURE_UNION"
+echo "containers measured in the packaged .nbt: 1_21_5/houses/medium_house_1 [10,6,7] minecraft:chest mns:chests/uncommon; 1_21_0/grave_yard [13,0,7] minecraft:barrel mns:chests/treasure (plus two uncommon barrels)"
+roll_named_container "BE1 medium_house chest" minecraft:chest mns:chests/uncommon "$UNCOMMON_UNION" "$HOUSE_AX" "$HOUSE_AY" "$HOUSE_AZ" 32
+H_UNCOMMON_POS=$ROLLED_POS H_UNCOMMON_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE2 grave_yard barrel" minecraft:barrel mns:chests/treasure "$TREASURE_UNION" "$GRAVE_AX" "$GRAVE_AY" "$GRAVE_AZ" 32
+G_TREASURE_POS=$ROLLED_POS G_TREASURE_ITEMS=$ROLLED_ITEMS
+
+say "BE3. small_arena carried loot tables rolled in game (mid, rare, gold_treasure)"
+echo "expected loot unions (carried tables): mns:chests/small_arena/mid (26 items): $MID_UNION"
+echo "expected loot unions (carried tables): mns:chests/small_arena/rare (24 items): $RARE_UNION"
+echo "expected loot unions (carried tables): mns:chests/small_arena/gold_treasure (20 items): $GOLD_UNION"
+echo "containers measured in the packaged .nbt: 1_21_0/small_arena/middle (start) holds 10 chests mns:chests/small_arena/mid and 2 chests rare; 1_21_5/small_arena/front holds 8 chests mid, 2 chests rare and 6 barrels gold_treasure"
+ROLL_MAX_TRIES=80
+roll_named_container "BE3a small_arena mid chest" minecraft:chest mns:chests/small_arena/mid "$MID_UNION" "$ARENA_AX" "$ARENA_AY" "$ARENA_AZ" 48
+A_MID_POS=$ROLLED_POS A_MID_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE3b small_arena rare chest" minecraft:chest mns:chests/small_arena/rare "$RARE_UNION" "$ARENA_AX" "$ARENA_AY" "$ARENA_AZ" 48 "$((ARENA_AX + 24)) $((ARENA_AY + 16)) $((ARENA_AZ + 24))" "$((ARENA_AX - 24)) $((ARENA_AY + 16)) $((ARENA_AZ - 24))"
+A_RARE_POS=$ROLLED_POS A_RARE_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE3c small_arena gold_treasure barrel" minecraft:barrel mns:chests/small_arena/gold_treasure "$GOLD_UNION" "$ARENA_AX" "$ARENA_AY" "$ARENA_AZ" 48 "$((ARENA_AX + 48)) $ARENA_AY $ARENA_AZ" "$((ARENA_AX - 48)) $ARENA_AY $ARENA_AZ" "$ARENA_AX $ARENA_AY $((ARENA_AZ + 48))" "$ARENA_AX $ARENA_AY $((ARENA_AZ - 48))" "$((ARENA_AX + 48)) $ARENA_AY $((ARENA_AZ + 48))" "$((ARENA_AX + 48)) $ARENA_AY $((ARENA_AZ - 48))" "$((ARENA_AX - 48)) $ARENA_AY $((ARENA_AZ + 48))" "$((ARENA_AX - 48)) $ARENA_AY $((ARENA_AZ - 48))"
+A_GOLD_POS=$ROLLED_POS A_GOLD_ITEMS=$ROLLED_ITEMS
+ROLL_MAX_TRIES=40
+
+if [ ${SELFTEST} = structure ]; then
+    say "selftest: leg BE3 assertion passed; the SELFTEST inversion now sits on leg BE4"
+fi
+
+say "BE4. mega_fortress carried loot tables rolled in game (8 tables named by its templates)"
+echo "expected loot unions (carried tables): mns:chests/mega_fortress/brewing_scraps (16 items): $MF_BREWING_UNION"
+echo "expected loot unions (carried tables): mns:chests/mega_fortress/intact_library (13 items): $MF_LIBRARY_UNION"
+echo "expected loot unions (carried tables): mns:chests/mega_fortress/intact_treasure (20 items): $MF_TREASURE_UNION"
+echo "expected loot unions (carried tables): mns:chests/mega_fortress/intact_uncommon (17 items): $MF_UNCOMMON_UNION"
+echo "expected loot unions (carried tables): mns:chests/mega_fortress/intact_gold_treasure (20 items): $MF_GOLD_UNION"
+echo "expected loot unions (carried tables): mns:chests/mega_fortress/tnt_room (14 items): $MF_TNT_UNION"
+echo "expected loot unions (carried tables): mns:chests/mega_fortress/intact (13 items): $MF_INTACT_UNION"
+echo "expected loot unions (carried tables): mns:chests/mega_fortress/intact_base (10 items): $MF_BASE_UNION"
+echo "containers measured in the packaged .nbt: 1_21_9/mega_fortress/start/mega_crossing_center_1 (the 26.3 start) holds chests naming intact_treasure x1, tnt_room x2, intact_uncommon x4, intact_gold_treasure x4, brewing_scraps x4 and intact_library x5; other pieces name intact (137 containers) and intact_base (97); ravaged, ravaged_treasure and ruined are named by no template anywhere in the package"
+# The start piece sits within radius 64 of the anchor, but a child piece can
+# attach up to max_distance_from_center 128 away (the structure json), and
+# ctl find-block returns only the nearest 16 per call: search a 3x3 grid of
+# centres at +/-64 so every table's containers are reachable.
+MF_CENTRES=""
+for ox in -64 0 64; do
+    for oz in -64 0 64; do
+        MF_CENTRES="$MF_CENTRES $((MEGA_AX + ox)) $((MEGA_AY)) $((MEGA_AZ + oz))"
+    done
+done
+ROLL_MAX_TRIES=80
+roll_named_container "BE4a mega_fortress brewing_scraps chest" minecraft:chest mns:chests/mega_fortress/brewing_scraps "$MF_BREWING_UNION" "$MEGA_AX" "$MEGA_AY" "$MEGA_AZ" 64 $MF_CENTRES
+MF_BREWING_POS=$ROLLED_POS MF_BREWING_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE4b mega_fortress intact_library chest" minecraft:chest mns:chests/mega_fortress/intact_library "$MF_LIBRARY_UNION" "$MEGA_AX" "$MEGA_AY" "$MEGA_AZ" 64 $MF_CENTRES
+MF_LIBRARY_POS=$ROLLED_POS MF_LIBRARY_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE4c mega_fortress intact_treasure chest" minecraft:chest mns:chests/mega_fortress/intact_treasure "$MF_TREASURE_UNION" "$MEGA_AX" "$MEGA_AY" "$MEGA_AZ" 64 $MF_CENTRES
+MF_TREASURE_POS=$ROLLED_POS MF_TREASURE_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE4d mega_fortress intact_uncommon chest" minecraft:chest mns:chests/mega_fortress/intact_uncommon "$MF_UNCOMMON_UNION" "$MEGA_AX" "$MEGA_AY" "$MEGA_AZ" 64 $MF_CENTRES
+MF_UNCOMMON_POS=$ROLLED_POS MF_UNCOMMON_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE4e mega_fortress intact_gold_treasure chest" minecraft:chest mns:chests/mega_fortress/intact_gold_treasure "$MF_GOLD_UNION" "$MEGA_AX" "$MEGA_AY" "$MEGA_AZ" 64 $MF_CENTRES
+MF_GOLD_POS=$ROLLED_POS MF_GOLD_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE4f mega_fortress tnt_room chest" minecraft:chest mns:chests/mega_fortress/tnt_room "$MF_TNT_UNION" "$MEGA_AX" "$MEGA_AY" "$MEGA_AZ" 64 $MF_CENTRES
+MF_TNT_POS=$ROLLED_POS MF_TNT_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE4g mega_fortress intact chest" minecraft:chest mns:chests/mega_fortress/intact "$MF_INTACT_UNION" "$MEGA_AX" "$MEGA_AY" "$MEGA_AZ" 64 $MF_CENTRES
+MF_INTACT_POS=$ROLLED_POS MF_INTACT_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE4h mega_fortress intact_base chest" minecraft:chest mns:chests/mega_fortress/intact_base "$MF_BASE_UNION" "$MEGA_AX" "$MEGA_AY" "$MEGA_AZ" 64 $MF_CENTRES
+MF_BASE_POS=$ROLLED_POS MF_BASE_ITEMS=$ROLLED_ITEMS
+ROLL_MAX_TRIES=40
+
+if [ ${SELFTEST} = structure ]; then
+    say "selftest: leg BE4 assertion passed; the SELFTEST inversion now sits on leg BE5"
+fi
+
+say "BE5. arena carried loot tables rolled in game (dragon_arena epic/mid, large_arena common/treasure)"
+echo "expected loot unions (carried tables): mns:chests/dragon_arena/epic (31 items): $DA_EPIC_UNION"
+echo "expected loot unions (carried tables): mns:chests/dragon_arena/mid (21 items): $DA_MID_UNION"
+echo "expected loot unions (carried tables): mns:chests/large_arena/common (26 items): $LA_COMMON_UNION"
+echo "expected loot unions (carried tables): mns:chests/large_arena/treasure (20 items): $LA_TREASURE_UNION"
+echo "containers measured in the packaged .nbt: dragon_arena holds 8 chests naming mns:chests/dragon_arena/epic and 5 naming .../mid (head 1, c1 1, l1 2, r2 1); large_arena holds 31 containers naming mns:chests/large_arena/common and 52 naming .../treasure (chests AND trapped_chests)"
+# The arena pieces attach by jigsaw away from the start anchor (up to the
+# structure's max distance, 116 after patch 6) and ctl find-block returns only
+# the nearest 16 per call: search a 3x3 grid of centres at +/-64.
+DA_CENTRES=""
+LA_CENTRES=""
+for ox in -64 0 64; do
+    for oz in -64 0 64; do
+        DA_CENTRES="$DA_CENTRES $((DRAGON_AX + ox)) $DRAGON_AY $((DRAGON_AZ + oz))"
+        LA_CENTRES="$LA_CENTRES $((LARGE_AX + ox)) $LARGE_AY $((LARGE_AZ + oz))"
+    done
+done
+ROLL_MAX_TRIES=80
+ROLL_CLEAR_ABOVE=1
+roll_named_container "BE5a dragon_arena epic chest" minecraft:chest mns:chests/dragon_arena/epic "$DA_EPIC_UNION" "$DRAGON_AX" "$DRAGON_AY" "$DRAGON_AZ" 64 $DA_CENTRES
+DA_EPIC_POS=$ROLLED_POS DA_EPIC_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE5b dragon_arena mid chest" minecraft:chest mns:chests/dragon_arena/mid "$DA_MID_UNION" "$DRAGON_AX" "$DRAGON_AY" "$DRAGON_AZ" 64 $DA_CENTRES
+DA_MID_POS=$ROLLED_POS DA_MID_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE5c large_arena common chest" minecraft:chest mns:chests/large_arena/common "$LA_COMMON_UNION" "$LARGE_AX" "$LARGE_AY" "$LARGE_AZ" 64 $LA_CENTRES
+LA_COMMON_POS=$ROLLED_POS LA_COMMON_ITEMS=$ROLLED_ITEMS
+roll_named_container "BE5d large_arena treasure container" "minecraft:chest minecraft:trapped_chest" mns:chests/large_arena/treasure "$LA_TREASURE_UNION" "$LARGE_AX" "$LARGE_AY" "$LARGE_AZ" 64 $LA_CENTRES
+LA_TREASURE_POS=$ROLLED_POS LA_TREASURE_ITEMS=$ROLLED_ITEMS
+ROLL_CLEAR_ABOVE=0
+ROLL_MAX_TRIES=40
+
+if [ ${SELFTEST} = structure ]; then
+    say "selftest: leg BE5 assertion passed; the SELFTEST inversion now sits on leg BE6"
+fi
+
+say "BE6. vault reward tables rolled in game (dragon_arena main/main_ominous, large_arena main/main_ominous)"
+echo "expected union (carried table): mns:vaults/dragon_arena/main (10 items): $VAULT_DA_MAIN_UNION"
+echo "expected union (carried table): mns:vaults/dragon_arena/main_ominous (11 items): $VAULT_DA_OMINOUS_UNION"
+echo "expected union (carried table): mns:vaults/large_arena/main (13 items): $VAULT_LA_MAIN_UNION"
+echo "expected union (carried table): mns:vaults/large_arena/main_ominous (14 items): $VAULT_LA_OMINOUS_UNION"
+echo "vault BEs measured in the packaged .nbt: dragon_arena 4 main + 2 main_ominous; large_arena 10 main (all versions); placed at the gate: dragon_arena main x2/main_ominous x1, large_arena main x4/main_ominous x0"
+echo "a vault is not a container at the pin (BlockEntity::Vault slots_mut is &mut []), so the roll is read from server_data.items_to_eject and the ejected item entities, not ctl container"
+roll_vault "BE6a dragon_arena main vault" mns:vaults/dragon_arena/main "$VAULT_DA_MAIN_UNION" minecraft:trial_key "$VAULTS"
+VAULT_DA_POS=$ROLLED_POS VAULT_DA_ITEMS=$ROLLED_ITEMS
+roll_vault "BE6b dragon_arena main_ominous vault" mns:vaults/dragon_arena/main_ominous "$VAULT_DA_OMINOUS_UNION" minecraft:ominous_trial_key "$VAULTS"
+VAULT_DAO_POS=$ROLLED_POS VAULT_DAO_ITEMS=$ROLLED_ITEMS
+roll_vault "BE6c large_arena main vault" mns:vaults/large_arena/main "$VAULT_LA_MAIN_UNION" minecraft:trial_key "$LARGE_VAULTS"
+VAULT_LA_POS=$ROLLED_POS VAULT_LA_ITEMS=$ROLLED_ITEMS
+echo "mns:vaults/large_arena/main_ominous: $LARGE_VAULT_OMINOUS_MATCHES placed vault(s) in the placed pieces, recorded unrollable in this world"
 
 if [ "$GAME" = "$CONTROL_GAME" ]; then
     fail "the control game placed the structures (this leg must fail)"
@@ -4471,4 +5664,4 @@ echo "without the package at the very_small_nether_brick_3 site: minecraft:crack
 [ "$WITHOUT_VNB3_COUNT" = 0 ] || fail "the control game placed $WITHOUT_VNB3_COUNT cracked_nether_bricks"
 rm -rf "$SCRATCH2" || true
 
-echo "PASS: /place structure placed mns:shrine (>=5 gold_block from its 10), mns:sword (>=20 gilded_blackstone from its 79) and mns:small_arena (>=8 deepslate_brick_stairs from its middle piece) at their replied anchors; a placed small_arena spawner names SpawnData mob $SPAWNER_FIRST_MATCH (in the carried union: $EXPECTED_MOBS); the mns:medium_house houses chest at $HOUSES_CHEST rolled non-empty contents inside the carried mns:chests/houses union: $CONTAINER_ITEMS; the placed mns:dragon_arena trial spawner at $TRIAL_FIRST_MATCH carries the inline dragon normal_config (loot $EXPECTED_TRIAL_NORMAL, simultaneous_mobs: 3.0f; ominous matches: $TRIAL_OMINOUS_MATCHES) and its vaults name loot_table $EXPECTED_VAULT_MAIN x$VAULT_MAIN_MATCHES / $EXPECTED_VAULT_OMINOUS x$VAULT_OMINOUS_MATCHES (first: $VAULT_FIRST_MATCH); the placed mns:large_arena trial spawner at $LARGE_TRIAL_FIRST_MATCH carries the inline large normal_config (loot $EXPECTED_LARGE_TRIAL_NORMAL, total_mobs: 7.0f, simultaneous_mobs field absent = carried 2.0 pin default; ominous matches: $LARGE_TRIAL_OMINOUS_MATCHES) and its vaults name loot_table $EXPECTED_LARGE_VAULT_MAIN x$LARGE_VAULT_MAIN_MATCHES / $EXPECTED_LARGE_VAULT_OMINOUS x$LARGE_VAULT_OMINOUS_MATCHES (first: $LARGE_VAULT_FIRST_MATCH); /mns status names 52 structures and the blocked equip_armor_stand processor; the same Nightly without the package answers 'There is no structure with type \"mns:shrine\"' (and small_arena/medium_house/dragon_arena/large_arena) and places nothing; a placed chiseled_deepslate pillar base at $PILLAR_BASE (above-cell a floor block, orange triggers after placement: $ORANGE_AFTER) grows a depth-$PILLAR_DEPTH randomizer column below the template ($PILLAR_DEEPSLATE_CELLS minecraft:deepslate cells, first below $PILLAR_FIRST, last below $PILLAR_LAST) where the template holds no block; the placed mns:warped_house at $WARPED_SITE_X $WARPED_SITE_Z carries $WARPED_AFTER warped_planks (signature readback $WARPED_READBACK at $WARPED_POS), the placed mns:copper_tower at $COPPER_SITE_X $COPPER_SITE_Z carries $COPPER_AFTER mud_bricks (signature readback $COPPER_READBACK at $COPPER_POS), and the placed mns:mega_fortress at $MEGA_SITE_X $MEGA_SITE_Z carries $MEGA_RED_BEST red_nether_bricks with $MEGA_RED_GLASS_AFTER red triggers left and its derived-square spawner at $MEGA_DERIVED naming $MEGA_DERIVED_MOB (grid union matches: $MEGA_SPAWNER_MATCHES); the same Nightly without the package also refuses mns:warped_house/mns:copper_tower/mns:mega_fortress and places nothing there; the placed mns:giant_skull at $GIANT_SITE_X $GIANT_SITE_Z carries $GIANT_AFTER nether_wart_block (signature readback $GIANT_READBACK at $GPX $GPY $GPZ), the placed mns:nether_wart_farm at $FARM_SITE_X $FARM_SITE_Z carries $FARM_AFTER nether_wart (signature readback $FARM_READBACK at $FPX $FPY $FPZ), and the placed mns:train at $TRAIN_SITE_X $TRAIN_SITE_Z carries $TRAIN_AFTER gilded_blackstone (signature readback $TRAIN_READBACK at $TPX $TPY $TPZ); the same Nightly without the package also refuses mns:giant_skull/mns:nether_wart_farm/mns:train and places nothing there; the placed mns:grave_yard at $GRAVE_SITE_X $GRAVE_SITE_Z carries $GRAVE_AFTER soul_soil (signature readback $GRAVE_READBACK at $GPX2 $GPY2 $GPZ2), the placed mns:medium_crimson_fungus at $FUNGUS_SITE_X $FUNGUS_SITE_Z carries $FUNGUS_AFTER nether_wart_block (signature readback $FUNGUS_READBACK at $FPX2 $FPY2 $FPZ2), and the placed mns:sandy_skull at $SANDY_SITE_X $SANDY_SITE_Z carries $SANDY_AFTER sandstone (signature readback $SANDY_READBACK at $SPX $SPY $SPZ); the same Nightly without the package also refuses mns:grave_yard/mns:medium_crimson_fungus/mns:sandy_skull and places nothing there; the placed mns:medium_crimson_fungus_2 at $FUNGUS2_SITE_X $FUNGUS2_SITE_Z carries $FUNGUS2_AFTER nether_wart_block (signature readback $FUNGUS2_READBACK at $F2PX $F2PY $F2PZ), the placed mns:medium_warped_fungus at $WARPEDF_SITE_X $WARPEDF_SITE_Z carries $WARPEDF_AFTER warped_wart_block (signature readback $WARPEDF_READBACK at $WFPX $WFPY $WFPZ), and the placed mns:crimson_forge at $FORGE_SITE_X $FORGE_SITE_Z carries $FORGE_AFTER polished_granite (signature readback $FORGE_READBACK at $FGPX $FGPY $FGPZ); the same Nightly without the package also refuses mns:medium_crimson_fungus_2/mns:medium_warped_fungus/mns:crimson_forge and places nothing there; the placed mns:medium_warped_fungus_2 at $WFUNG2_SITE_X $WFUNG2_SITE_Z (centre-top $WFUNG2_TOP) carries $WFUNG2_AFTER warped_wart_block (signature readback $WFUNG2_READBACK at $W2PX $W2PY $W2PZ), the placed mns:warped_pool at $WPOOL_SITE_X $WPOOL_SITE_Z (centre-top $WPOOL_TOP) carries $WPOOL_AFTER warped_wart_block and $WPOOL_NYLIUM_AFTER warped_nylium (signature readback $WPOOL_READBACK at $WPPX $WPPY $WPPZ; nylium >= 60 proves the lower side piece attached), and the placed mns:soul_fire at $SOULF_SITE_X $SOULF_SITE_Z (centre-top $SOULF_TOP) carries $SOULF_AFTER deepslate_brick_slab (signature readback $SOULF_READBACK at $SFPX $SFPY $SFPZ); the same Nightly without the package also refuses mns:medium_warped_fungus_2/mns:warped_pool/mns:soul_fire ; the placed mns:crimson_lava_well at $LAVAWELL_SITE_X $LAVAWELL_SITE_Z (centre-top $LAVAWELL_TOP, chunk+7-top $LAVAWELL_TOP7) carries $LAVAWELL_AFTER polished_granite_slab (signature readback $LAVAWELL_READBACK at $LAVAWELLPX $LAVAWELLPY $LAVAWELLPZ), the placed mns:warped_dome at $WDOME_SITE_X $WDOME_SITE_Z (centre-top $WDOME_TOP, chunk+7-top $WDOME_TOP7) carries $WDOME_AFTER warped_slab (signature readback $WDOME_READBACK at $WDOMEPX $WDOMEPY $WDOMEPZ), and the placed mns:large_blackstone_walls at $LBWALL_SITE_X $LBWALL_SITE_Z (centre-top $LBWALL_TOP, chunk+7-top $LBWALL_TOP7) carries $LBWALL_AFTER cracked_polished_blackstone_bricks (signature readback $LBWALL_READBACK at $LBWALLPX $LBWALLPY $LBWALLPZ); the same Nightly without the package also refuses mns:crimson_lava_well/mns:warped_dome/mns:large_blackstone_walls and places nothing thereand places nothing there; the placed mns:circle_nether_brick at $CIRCLE_SITE_X $CIRCLE_SITE_Z (centre-top $CIRCLE_TOP, chunk+7-top $CIRCLE_TOP7) carries $CIRCLE_AFTER cracked_nether_bricks (signature readback $CIRCLE_READBACK at $CIRCLEPX $CIRCLEPY $CIRCLEPZ), the placed mns:large_nether_brick at $LARGEBRICK_SITE_X $LARGEBRICK_SITE_Z (centre-top $LARGEBRICK_TOP, chunk+7-top $LARGEBRICK_TOP7) carries $LARGEBRICK_AFTER cracked_nether_bricks (signature readback $LARGEBRICK_READBACK at $LARGEBRICKPX $LARGEBRICKPY $LARGEBRICKPZ), and the placed mns:lava_pool at $LAVAPOOL_SITE_X $LAVAPOOL_SITE_Z (centre-top $LAVAPOOL_TOP, chunk+7-top $LAVAPOOL_TOP7) carries $LAVAPOOL_AFTER nether_bricks (signature readback $LAVAPOOL_READBACK at $LAVAPOOLPX $LAVAPOOLPY $LAVAPOOLPZ); the same Nightly without the package also refuses mns:circle_nether_brick/mns:large_nether_brick/mns:lava_pool and places nothing there; the placed mns:circle_blackstone at $CBSTONE_SITE_X $CBSTONE_SITE_Z (centre-top $CBSTONE_TOP, chunk+7-top $CBSTONE_TOP7) carries $CBSTONE_AFTER polished_blackstone_bricks (signature readback $CBSTONE_READBACK at $CBSTONEPX $CBSTONEPY $CBSTONEPZ), the placed mns:small_nether_brick at $SMALLBRICK_SITE_X $SMALLBRICK_SITE_Z (centre-top $SMALLBRICK_TOP, chunk+7-top $SMALLBRICK_TOP7) carries $SMALLBRICK_AFTER cracked_nether_bricks (signature readback $SMALLBRICK_READBACK at $SMALLBRICKPX $SMALLBRICKPY $SMALLBRICKPZ), and the placed mns:ruined_portal at $RUINEDPORTAL_SITE_X $RUINEDPORTAL_SITE_Z (centre-top $RUINEDPORTAL_TOP, chunk+7-top $RUINEDPORTAL_TOP7) carries $RUINEDPORTAL_AFTER deepslate_tile_slab (signature readback $RUINEDPORTAL_READBACK at $RUINEDPORTALPX $RUINEDPORTALPY $RUINEDPORTALPZ); the same Nightly without the package also refuses mns:circle_blackstone/mns:small_nether_brick/mns:ruined_portal and places nothing there; the placed mns:bridge_1 at $BRIDGE_SITE_X $BRIDGE_SITE_Z (centre-top $BRIDGE_TOP, chunk+7-top $BRIDGE_TOP7) carries $BRIDGE_AFTER polished_blackstone_bricks (signature readback $BRIDGE_READBACK at $BRIDGEPX $BRIDGEPY $BRIDGEPZ), the placed mns:leafy_rubble at $LEAFY_SITE_X $LEAFY_SITE_Z (centre-top $LEAFY_TOP, chunk+7-top $LEAFY_TOP7) carries $LEAFY_AFTER deepslate_tiles (signature readback $LEAFY_READBACK at $LEAFYPX $LEAFYPY $LEAFYPZ), and the placed mns:medium_blackstone at $MEDIUMBS_SITE_X $MEDIUMBS_SITE_Z (centre-top $MEDIUMBS_TOP, chunk+7-top $MEDIUMBS_TOP7) carries $MEDIUMBS_AFTER polished_blackstone_bricks (signature readback $MEDIUMBS_READBACK at $MEDIUMBSPX $MEDIUMBSPY $MEDIUMBSPZ); the same Nightly without the package also refuses mns:bridge_1/mns:leafy_rubble/mns:medium_blackstone and places nothing there; the placed mns:bridge_2 at $BRIDGE2_SITE_X $BRIDGE2_SITE_Z (centre-top $BRIDGE2_TOP, chunk+7-top $BRIDGE2_TOP7) carries $BRIDGE2_AFTER polished_blackstone_bricks (signature readback $BRIDGE2_READBACK at $BRIDGE2PX $BRIDGE2PY $BRIDGE2PZ), the placed mns:bridge_3 at $BRIDGE3_SITE_X $BRIDGE3_SITE_Z (centre-top $BRIDGE3_TOP, chunk+7-top $BRIDGE3_TOP7) carries $BRIDGE3_AFTER polished_blackstone_bricks (signature readback $BRIDGE3_READBACK at $BRIDGE3PX $BRIDGE3PY $BRIDGE3PZ), and the placed mns:large_blackstone_pillars at $PILLARS_SITE_X $PILLARS_SITE_Z (centre-top $PILLARS_TOP, chunk+7-top $PILLARS_TOP7) carries $PILLARS_AFTER cracked_polished_blackstone_bricks (signature readback $PILLARS_READBACK at $PILLARSPX $PILLARSPY $PILLARSPZ); the same Nightly without the package also refuses mns:bridge_2/mns:bridge_3/mns:large_blackstone_pillars and places nothing there; the placed mns:bridge_4 at $BRIDGE4_SITE_X $BRIDGE4_SITE_Z (centre-top $BRIDGE4_TOP, chunk+7-top $BRIDGE4_TOP7) carries $BRIDGE4_AFTER polished_blackstone_bricks (signature readback $BRIDGE4_READBACK at $BRIDGE4PX $BRIDGE4PY $BRIDGE4PZ), the placed mns:bridge_5 at $BRIDGE5_SITE_X $BRIDGE5_SITE_Z (centre-top $BRIDGE5_TOP, chunk+7-top $BRIDGE5_TOP7) carries $BRIDGE5_AFTER polished_blackstone_bricks (signature readback $BRIDGE5_READBACK at $BRIDGE5PX $BRIDGE5PY $BRIDGE5PZ), and the placed mns:bridge_6 at $BRIDGE6_SITE_X $BRIDGE6_SITE_Z (centre-top $BRIDGE6_TOP, chunk+7-top $BRIDGE6_TOP7) carries $BRIDGE6_AFTER polished_blackstone_bricks (signature readback $BRIDGE6_READBACK at $BRIDGE6PX $BRIDGE6PY $BRIDGE6PZ); the same Nightly without the package also refuses mns:bridge_4/mns:bridge_5/mns:bridge_6 and places nothing there; the placed mns:large_house_1 at $LH1_SITE_X $LH1_SITE_Z (centre-top $LH1_TOP, chunk+7-top $LH1_TOP7) carries $LH1_AFTER polished_blackstone_bricks (signature readback $LH1_READBACK at $LH1PX $LH1PY $LH1PZ), the placed mns:medium_house_2 at $MH2_SITE_X $MH2_SITE_Z (centre-top $MH2_TOP, chunk+7-top $MH2_TOP7) carries $MH2_AFTER polished_blackstone_bricks (signature readback $MH2_READBACK at $MH2PX $MH2PY $MH2PZ), and the placed mns:nether_tower at $NT_SITE_X $NT_SITE_Z (centre-top $NT_TOP, chunk+7-top $NT_TOP7) carries $NT_AFTER polished_blackstone (signature readback $NT_READBACK at $NTPX $NTPY $NTPZ); the same Nightly without the package also refuses mns:large_house_1/mns:medium_house_2/mns:nether_tower and places nothing there"
+echo "PASS: /place structure placed mns:shrine (>=5 gold_block from its 10), mns:sword (>=20 gilded_blackstone from its 79) and mns:small_arena (>=8 deepslate_brick_stairs from its middle piece) at their replied anchors; a placed small_arena spawner names SpawnData mob $SPAWNER_FIRST_MATCH (in the carried union: $EXPECTED_MOBS); the mns:medium_house houses chest at $HOUSES_CHEST rolled non-empty contents inside the carried mns:chests/houses union: $CONTAINER_ITEMS; the mns:medium_house uncommon chest at $H_UNCOMMON_POS rolled non-empty contents inside the carried mns:chests/uncommon union: $H_UNCOMMON_ITEMS; the mns:grave_yard treasure barrel at $G_TREASURE_POS rolled non-empty contents inside the carried mns:chests/treasure union: $G_TREASURE_ITEMS; the placed mns:dragon_arena trial spawner at $TRIAL_FIRST_MATCH carries the inline dragon normal_config (loot $EXPECTED_TRIAL_NORMAL, simultaneous_mobs: 3.0f; ominous matches: $TRIAL_OMINOUS_MATCHES) and its vaults name loot_table $EXPECTED_VAULT_MAIN x$VAULT_MAIN_MATCHES / $EXPECTED_VAULT_OMINOUS x$VAULT_OMINOUS_MATCHES (first: $VAULT_FIRST_MATCH); the placed mns:large_arena trial spawner at $LARGE_TRIAL_FIRST_MATCH carries the inline large normal_config (loot $EXPECTED_LARGE_TRIAL_NORMAL, total_mobs: 7.0f, simultaneous_mobs field absent = carried 2.0 pin default; ominous matches: $LARGE_TRIAL_OMINOUS_MATCHES) and its vaults name loot_table $EXPECTED_LARGE_VAULT_MAIN x$LARGE_VAULT_MAIN_MATCHES / $EXPECTED_LARGE_VAULT_OMINOUS x$LARGE_VAULT_OMINOUS_MATCHES (first: $LARGE_VAULT_FIRST_MATCH); /mns status names 52 structures and the blocked equip_armor_stand processor; the same Nightly without the package answers 'There is no structure with type \"mns:shrine\"' (and small_arena/medium_house/dragon_arena/large_arena) and places nothing; a placed chiseled_deepslate pillar base at $PILLAR_BASE (above-cell a floor block, orange triggers after placement: $ORANGE_AFTER) grows a depth-$PILLAR_DEPTH randomizer column below the template ($PILLAR_DEEPSLATE_CELLS minecraft:deepslate cells, first below $PILLAR_FIRST, last below $PILLAR_LAST) where the template holds no block; the placed mns:warped_house at $WARPED_SITE_X $WARPED_SITE_Z carries $WARPED_AFTER warped_planks (signature readback $WARPED_READBACK at $WARPED_POS), the placed mns:copper_tower at $COPPER_SITE_X $COPPER_SITE_Z carries $COPPER_AFTER mud_bricks (signature readback $COPPER_READBACK at $COPPER_POS), and the placed mns:mega_fortress at $MEGA_SITE_X $MEGA_SITE_Z carries $MEGA_RED_BEST red_nether_bricks with $MEGA_RED_GLASS_AFTER red triggers left and its derived-square spawner at $MEGA_DERIVED naming $MEGA_DERIVED_MOB (grid union matches: $MEGA_SPAWNER_MATCHES); the same Nightly without the package also refuses mns:warped_house/mns:copper_tower/mns:mega_fortress and places nothing there; the placed mns:giant_skull at $GIANT_SITE_X $GIANT_SITE_Z carries $GIANT_AFTER nether_wart_block (signature readback $GIANT_READBACK at $GPX $GPY $GPZ), the placed mns:nether_wart_farm at $FARM_SITE_X $FARM_SITE_Z carries $FARM_AFTER nether_wart (signature readback $FARM_READBACK at $FPX $FPY $FPZ), and the placed mns:train at $TRAIN_SITE_X $TRAIN_SITE_Z carries $TRAIN_AFTER gilded_blackstone (signature readback $TRAIN_READBACK at $TPX $TPY $TPZ); the same Nightly without the package also refuses mns:giant_skull/mns:nether_wart_farm/mns:train and places nothing there; the placed mns:grave_yard at $GRAVE_SITE_X $GRAVE_SITE_Z carries $GRAVE_AFTER soul_soil (signature readback $GRAVE_READBACK at $GPX2 $GPY2 $GPZ2), the placed mns:medium_crimson_fungus at $FUNGUS_SITE_X $FUNGUS_SITE_Z carries $FUNGUS_AFTER nether_wart_block (signature readback $FUNGUS_READBACK at $FPX2 $FPY2 $FPZ2), and the placed mns:sandy_skull at $SANDY_SITE_X $SANDY_SITE_Z carries $SANDY_AFTER sandstone (signature readback $SANDY_READBACK at $SPX $SPY $SPZ); the same Nightly without the package also refuses mns:grave_yard/mns:medium_crimson_fungus/mns:sandy_skull and places nothing there; the placed mns:medium_crimson_fungus_2 at $FUNGUS2_SITE_X $FUNGUS2_SITE_Z carries $FUNGUS2_AFTER nether_wart_block (signature readback $FUNGUS2_READBACK at $F2PX $F2PY $F2PZ), the placed mns:medium_warped_fungus at $WARPEDF_SITE_X $WARPEDF_SITE_Z carries $WARPEDF_AFTER warped_wart_block (signature readback $WARPEDF_READBACK at $WFPX $WFPY $WFPZ), and the placed mns:crimson_forge at $FORGE_SITE_X $FORGE_SITE_Z carries $FORGE_AFTER polished_granite (signature readback $FORGE_READBACK at $FGPX $FGPY $FGPZ); the same Nightly without the package also refuses mns:medium_crimson_fungus_2/mns:medium_warped_fungus/mns:crimson_forge and places nothing there; the placed mns:medium_warped_fungus_2 at $WFUNG2_SITE_X $WFUNG2_SITE_Z (centre-top $WFUNG2_TOP) carries $WFUNG2_AFTER warped_wart_block (signature readback $WFUNG2_READBACK at $W2PX $W2PY $W2PZ), the placed mns:warped_pool at $WPOOL_SITE_X $WPOOL_SITE_Z (centre-top $WPOOL_TOP) carries $WPOOL_AFTER warped_wart_block and $WPOOL_NYLIUM_AFTER warped_nylium (signature readback $WPOOL_READBACK at $WPPX $WPPY $WPPZ; nylium >= 60 proves the lower side piece attached), and the placed mns:soul_fire at $SOULF_SITE_X $SOULF_SITE_Z (centre-top $SOULF_TOP) carries $SOULF_AFTER deepslate_brick_slab (signature readback $SOULF_READBACK at $SFPX $SFPY $SFPZ); the same Nightly without the package also refuses mns:medium_warped_fungus_2/mns:warped_pool/mns:soul_fire ; the placed mns:crimson_lava_well at $LAVAWELL_SITE_X $LAVAWELL_SITE_Z (centre-top $LAVAWELL_TOP, chunk+7-top $LAVAWELL_TOP7) carries $LAVAWELL_AFTER polished_granite_slab (signature readback $LAVAWELL_READBACK at $LAVAWELLPX $LAVAWELLPY $LAVAWELLPZ), the placed mns:warped_dome at $WDOME_SITE_X $WDOME_SITE_Z (centre-top $WDOME_TOP, chunk+7-top $WDOME_TOP7) carries $WDOME_AFTER warped_slab (signature readback $WDOME_READBACK at $WDOMEPX $WDOMEPY $WDOMEPZ), and the placed mns:large_blackstone_walls at $LBWALL_SITE_X $LBWALL_SITE_Z (centre-top $LBWALL_TOP, chunk+7-top $LBWALL_TOP7) carries $LBWALL_AFTER cracked_polished_blackstone_bricks (signature readback $LBWALL_READBACK at $LBWALLPX $LBWALLPY $LBWALLPZ); the same Nightly without the package also refuses mns:crimson_lava_well/mns:warped_dome/mns:large_blackstone_walls and places nothing thereand places nothing there; the placed mns:circle_nether_brick at $CIRCLE_SITE_X $CIRCLE_SITE_Z (centre-top $CIRCLE_TOP, chunk+7-top $CIRCLE_TOP7) carries $CIRCLE_AFTER cracked_nether_bricks (signature readback $CIRCLE_READBACK at $CIRCLEPX $CIRCLEPY $CIRCLEPZ), the placed mns:large_nether_brick at $LARGEBRICK_SITE_X $LARGEBRICK_SITE_Z (centre-top $LARGEBRICK_TOP, chunk+7-top $LARGEBRICK_TOP7) carries $LARGEBRICK_AFTER cracked_nether_bricks (signature readback $LARGEBRICK_READBACK at $LARGEBRICKPX $LARGEBRICKPY $LARGEBRICKPZ), and the placed mns:lava_pool at $LAVAPOOL_SITE_X $LAVAPOOL_SITE_Z (centre-top $LAVAPOOL_TOP, chunk+7-top $LAVAPOOL_TOP7) carries $LAVAPOOL_AFTER nether_bricks (signature readback $LAVAPOOL_READBACK at $LAVAPOOLPX $LAVAPOOLPY $LAVAPOOLPZ); the same Nightly without the package also refuses mns:circle_nether_brick/mns:large_nether_brick/mns:lava_pool and places nothing there; the placed mns:circle_blackstone at $CBSTONE_SITE_X $CBSTONE_SITE_Z (centre-top $CBSTONE_TOP, chunk+7-top $CBSTONE_TOP7) carries $CBSTONE_AFTER polished_blackstone_bricks (signature readback $CBSTONE_READBACK at $CBSTONEPX $CBSTONEPY $CBSTONEPZ), the placed mns:small_nether_brick at $SMALLBRICK_SITE_X $SMALLBRICK_SITE_Z (centre-top $SMALLBRICK_TOP, chunk+7-top $SMALLBRICK_TOP7) carries $SMALLBRICK_AFTER cracked_nether_bricks (signature readback $SMALLBRICK_READBACK at $SMALLBRICKPX $SMALLBRICKPY $SMALLBRICKPZ), and the placed mns:ruined_portal at $RUINEDPORTAL_SITE_X $RUINEDPORTAL_SITE_Z (centre-top $RUINEDPORTAL_TOP, chunk+7-top $RUINEDPORTAL_TOP7) carries $RUINEDPORTAL_AFTER deepslate_tile_slab (signature readback $RUINEDPORTAL_READBACK at $RUINEDPORTALPX $RUINEDPORTALPY $RUINEDPORTALPZ); the same Nightly without the package also refuses mns:circle_blackstone/mns:small_nether_brick/mns:ruined_portal and places nothing there; the placed mns:bridge_1 at $BRIDGE_SITE_X $BRIDGE_SITE_Z (centre-top $BRIDGE_TOP, chunk+7-top $BRIDGE_TOP7) carries $BRIDGE_AFTER polished_blackstone_bricks (signature readback $BRIDGE_READBACK at $BRIDGEPX $BRIDGEPY $BRIDGEPZ), the placed mns:leafy_rubble at $LEAFY_SITE_X $LEAFY_SITE_Z (centre-top $LEAFY_TOP, chunk+7-top $LEAFY_TOP7) carries $LEAFY_AFTER deepslate_tiles (signature readback $LEAFY_READBACK at $LEAFYPX $LEAFYPY $LEAFYPZ), and the placed mns:medium_blackstone at $MEDIUMBS_SITE_X $MEDIUMBS_SITE_Z (centre-top $MEDIUMBS_TOP, chunk+7-top $MEDIUMBS_TOP7) carries $MEDIUMBS_AFTER polished_blackstone_bricks (signature readback $MEDIUMBS_READBACK at $MEDIUMBSPX $MEDIUMBSPY $MEDIUMBSPZ); the same Nightly without the package also refuses mns:bridge_1/mns:leafy_rubble/mns:medium_blackstone and places nothing there; the placed mns:bridge_2 at $BRIDGE2_SITE_X $BRIDGE2_SITE_Z (centre-top $BRIDGE2_TOP, chunk+7-top $BRIDGE2_TOP7) carries $BRIDGE2_AFTER polished_blackstone_bricks (signature readback $BRIDGE2_READBACK at $BRIDGE2PX $BRIDGE2PY $BRIDGE2PZ), the placed mns:bridge_3 at $BRIDGE3_SITE_X $BRIDGE3_SITE_Z (centre-top $BRIDGE3_TOP, chunk+7-top $BRIDGE3_TOP7) carries $BRIDGE3_AFTER polished_blackstone_bricks (signature readback $BRIDGE3_READBACK at $BRIDGE3PX $BRIDGE3PY $BRIDGE3PZ), and the placed mns:large_blackstone_pillars at $PILLARS_SITE_X $PILLARS_SITE_Z (centre-top $PILLARS_TOP, chunk+7-top $PILLARS_TOP7) carries $PILLARS_AFTER cracked_polished_blackstone_bricks (signature readback $PILLARS_READBACK at $PILLARSPX $PILLARSPY $PILLARSPZ); the same Nightly without the package also refuses mns:bridge_2/mns:bridge_3/mns:large_blackstone_pillars and places nothing there; the placed mns:bridge_4 at $BRIDGE4_SITE_X $BRIDGE4_SITE_Z (centre-top $BRIDGE4_TOP, chunk+7-top $BRIDGE4_TOP7) carries $BRIDGE4_AFTER polished_blackstone_bricks (signature readback $BRIDGE4_READBACK at $BRIDGE4PX $BRIDGE4PY $BRIDGE4PZ), the placed mns:bridge_5 at $BRIDGE5_SITE_X $BRIDGE5_SITE_Z (centre-top $BRIDGE5_TOP, chunk+7-top $BRIDGE5_TOP7) carries $BRIDGE5_AFTER polished_blackstone_bricks (signature readback $BRIDGE5_READBACK at $BRIDGE5PX $BRIDGE5PY $BRIDGE5PZ), and the placed mns:bridge_6 at $BRIDGE6_SITE_X $BRIDGE6_SITE_Z (centre-top $BRIDGE6_TOP, chunk+7-top $BRIDGE6_TOP7) carries $BRIDGE6_AFTER polished_blackstone_bricks (signature readback $BRIDGE6_READBACK at $BRIDGE6PX $BRIDGE6PY $BRIDGE6PZ); the same Nightly without the package also refuses mns:bridge_4/mns:bridge_5/mns:bridge_6 and places nothing there; the placed mns:large_house_1 at $LH1_SITE_X $LH1_SITE_Z (centre-top $LH1_TOP, chunk+7-top $LH1_TOP7) carries $LH1_AFTER polished_blackstone_bricks (signature readback $LH1_READBACK at $LH1PX $LH1PY $LH1PZ), the placed mns:medium_house_2 at $MH2_SITE_X $MH2_SITE_Z (centre-top $MH2_TOP, chunk+7-top $MH2_TOP7) carries $MH2_AFTER polished_blackstone_bricks (signature readback $MH2_READBACK at $MH2PX $MH2PY $MH2PZ), and the placed mns:nether_tower at $NT_SITE_X $NT_SITE_Z (centre-top $NT_TOP, chunk+7-top $NT_TOP7) carries $NT_AFTER polished_blackstone (signature readback $NT_READBACK at $NTPX $NTPY $NTPZ); the same Nightly without the package also refuses mns:large_house_1/mns:medium_house_2/mns:nether_tower and places nothing there; the placed mns:small_arena mid chest at $A_MID_POS rolled non-empty contents inside the carried mns:chests/small_arena/mid union: $A_MID_ITEMS; the rare chest at $A_RARE_POS rolled non-empty contents inside the carried mns:chests/small_arena/rare union: $A_RARE_ITEMS; the gold_treasure barrel at $A_GOLD_POS rolled non-empty contents inside the carried mns:chests/small_arena/gold_treasure union: $A_GOLD_ITEMS; the placed mns:mega_fortress chests at $MF_BREWING_POS/$MF_LIBRARY_POS/$MF_TREASURE_POS/$MF_UNCOMMON_POS/$MF_GOLD_POS/$MF_TNT_POS/$MF_INTACT_POS/$MF_BASE_POS rolled non-empty contents wholly inside the carried mns:chests/mega_fortress/{brewing_scraps,intact_library,intact_treasure,intact_uncommon,intact_gold_treasure,tnt_room,intact,intact_base} unions: $MF_BREWING_ITEMS | $MF_LIBRARY_ITEMS | $MF_TREASURE_ITEMS | $MF_UNCOMMON_ITEMS | $MF_GOLD_ITEMS | $MF_TNT_ITEMS | $MF_INTACT_ITEMS | $MF_BASE_ITEMS; the placed mns:dragon_arena chest at $DA_EPIC_POS rolled non-empty contents inside the carried mns:chests/dragon_arena/epic union: $DA_EPIC_ITEMS; the chest at $DA_MID_POS inside the carried mns:chests/dragon_arena/mid union: $DA_MID_ITEMS; the placed mns:large_arena chest at $LA_COMMON_POS inside the carried mns:chests/large_arena/common union: $LA_COMMON_ITEMS; the container at $LA_TREASURE_POS inside the carried mns:chests/large_arena/treasure union: $LA_TREASURE_ITEMS; the placed mns:dragon_arena vault at $VAULT_DA_POS rolled non-empty contents wholly inside the carried mns:vaults/dragon_arena/main union: $VAULT_DA_ITEMS; the ominous vault at $VAULT_DAO_POS inside mns:vaults/dragon_arena/main_ominous union: $VAULT_DAO_ITEMS; the placed mns:large_arena vault at $VAULT_LA_POS inside mns:vaults/large_arena/main union: $VAULT_LA_ITEMS (large_arena/main_ominous: 0 placed, recorded unrollable); the placed mns:dragon_arena trial spawner at $DA_TRIAL_POS ejected non-empty rewards wholly inside mns:spawners/dragon_arena/trial_reward_key: $DA_TRIAL_ITEMS, the placed mns:large_arena trial spawner at $LA_TRIAL_POS inside mns:spawners/large_arena/trial_reward_key: $LA_TRIAL_ITEMS, the ominous dragon spawner at $DA_OMINOUS_TRIAL_POS inside mns:spawners/dragon_arena/trial_reward_key_ominous: $DA_OMINOUS_TRIAL_ITEMS, and the ominous large spawner at $LA_OMINOUS_TRIAL_POS inside mns:spawners/large_arena/trial_reward_key_ominous: $LA_OMINOUS_TRIAL_ITEMS"
