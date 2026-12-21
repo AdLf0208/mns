@@ -75,6 +75,23 @@ upstream copy-paste defect, not reuse, and the carry replicated it
 faithfully (`derivation-slice19.txt`). The patch sets the structure's
 `start_pool` to `mns:very_small_nether_brick_start_pool`; everything
 else (size, checks, set membership) is unchanged.
+
+Patch 6 (slice 20, re-cut to 7ec3f5b): cap a carried structure's
+horizontal `max_distance_from_center` at 116 (128 - 12). Measured in
+game hosted at 7ec3f5b (run 49805744550): `mns:small_arena` refused
+`/place structure` -> "Failed to place structure" although the same
+bytes placed at the retired pin 11cd443. Root cause in the pin decode
+(`crates/horizon-world/src/worldgen/structure/start.rs` `jigsaw_in_range`
+at 7ec3f5b, added since 11cd443): horizontal reach plus the terrain
+adaptation's edge (12 unless `none`, vanilla `MAX_TOTAL_STRUCTURE_RANGE`)
+must not exceed 128, and 43 of the 52 carried definitions declare
+horizontal 128 with `beard_thin`/`beard_box` (9 are `terrain_adaptation:
+none` and stay at 128). A definition outside the bound decodes to
+`StructureKind::Unsupported` and places nothing. The patch writes
+`{"horizontal": 116, "vertical": <unchanged>}` so exactly the constrained
+value moves. Semantic difference: a layout may extend 116 blocks from its
+centre instead of 128; the start piece, pools, processors, depth and
+terrain adaptation are unchanged.
 """
 
 from __future__ import annotations
@@ -91,6 +108,13 @@ PROCESSORS = PORT / "data" / "mns" / "worldgen" / "processor_list"
 # Vanilla `JigsawStructure`'s codec bound on depth (`size`), applied by the
 # pin decode before the piece-limited assembler (`jigsaw_reach_in_range`).
 MAX_JIGSAW_DEPTH = 20
+# The pin's `MAX_TOTAL_STRUCTURE_RANGE` bound on horizontal reach: the
+# structure's `max_distance_from_center.horizontal` plus the terrain
+# adaptation's edge (12 unless `none`) must not exceed 128
+# (`jigsaw_in_range` at 7ec3f5b, `crates/horizon-world/src/worldgen/
+# structure/start.rs`; vanilla `JigsawStructure.verifyRange`).
+MAX_TOTAL_STRUCTURE_RANGE = 128
+TERRAIN_EDGE = 12
 # Patch 5 (slice 19): structure stem -> the start pool it must declare.
 # The jar wires `very_small_nether_brick` to the blackstone start pool and
 # leaves its own pool/template dead (see derivation-slice19.txt).
@@ -129,6 +153,43 @@ def uncapped_depths() -> list[tuple[Path, int]]:
         if isinstance(size, int) and size > MAX_JIGSAW_DEPTH:
             bad.append((path, size))
     return bad
+
+
+def horizontal_reach(doc: dict) -> int:
+    """The definition's `max_distance_from_center` horizontal value."""
+    value = doc.get("max_distance_from_center", 128)
+    if isinstance(value, dict):
+        return int(value.get("horizontal", 0))
+    return int(value)
+
+
+def overreaching_structures() -> list[tuple[Path, int, str]]:
+    """(definition, horizontal reach, terrain adaptation) triples the pin
+    refuses: reach + the terrain edge (12 unless `none`) must be <= 128."""
+    bad = []
+    for path in sorted(STRUCTURE_DEFS.glob("*.json")):
+        doc = json.loads(path.read_text())
+        reach = horizontal_reach(doc)
+        terrain = doc.get("terrain_adaptation", "none")
+        edge = 0 if terrain == "none" else TERRAIN_EDGE
+        if reach + edge > MAX_TOTAL_STRUCTURE_RANGE:
+            bad.append((path, reach, terrain))
+    return bad
+
+
+def patch_reach() -> int:
+    patched = 0
+    for path, _reach, _terrain in overreaching_structures():
+        doc = json.loads(path.read_text())
+        value = doc.get("max_distance_from_center", 128)
+        vertical = value.get("vertical", 128) if isinstance(value, dict) else value
+        doc["max_distance_from_center"] = {
+            "horizontal": MAX_TOTAL_STRUCTURE_RANGE - TERRAIN_EDGE,
+            "vertical": vertical,
+        }
+        path.write_text(json.dumps(doc, indent=2) + "\n")
+        patched += 1
+    return patched
 
 
 def miswired_start_pools() -> list[tuple[Path, object, str]]:
@@ -276,6 +337,7 @@ def main() -> int:
     trial_bad = trial_refs_not_inlined()
     depth_bad = uncapped_depths()
     pool_bad = miswired_start_pools()
+    reach_bad = overreaching_structures()
     if check:
         bad = False
         if remaining:
@@ -346,11 +408,30 @@ def main() -> int:
                 "POOL CHECK:PASS every patch-5 structure declares its own "
                 "start pool"
             )
+        if reach_bad:
+            print(
+                f"RANGE CHECK:FAIL {len(reach_bad)} structure(s) declare a "
+                f"horizontal reach beyond the pin's {MAX_TOTAL_STRUCTURE_RANGE} "
+                f"- {TERRAIN_EDGE} terrain edge (the pin decodes them to "
+                "Unsupported and places nothing)"
+            )
+            for path, reach, terrain in reach_bad[:5]:
+                print(
+                    f"  {path.relative_to(PORT)} horizontal={reach} "
+                    f"terrain_adaptation={terrain}"
+                )
+            bad = True
+        else:
+            print(
+                "RANGE CHECK:PASS every carried horizontal reach fits the "
+                "pin's 128 - terrain edge bound"
+            )
         return 1 if bad else 0
     patched += patch_spawner_lists()
     patched += patch_trial_lists()
     patched += patch_depths()
     patched += patch_start_pools()
+    patched += patch_reach()
     print(f"patched {patched} templates/lists")
     return 0
 

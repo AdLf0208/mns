@@ -35,5 +35,9 @@
   "start_pool": "mns:warped_house_start_pool",
   "step": "underground_structures",
   "terrain_adaptation": "beard_thin",
-  "type": "minecraft:jigsaw"
+  "type": "minecraft:jigsaw",
+  "max_distance_from_center": {
+    "horizontal": 116,
+    "vertical": 128
+  }
 }

@@ -88,6 +88,45 @@ pub fn scaled_spacing(value: i64) -> i64 {
     }
 }
 
+/// The carried ominous large-arena vault reward table, exactly as packaged.
+/// No carried template holds an ominous `large_arena` vault (measured: 10
+/// normal vaults, 0 ominous, in the jar and the package alike), so no placed
+/// vault can name this table; the e2e leg rolls it through the game's
+/// `/loot` command instead and records the absent carrier.
+#[cfg(test)]
+const LARGE_OMINOUS_VAULT_TABLE: &str =
+    include_str!("../data/mns/loot_table/vaults/large_arena/main_ominous.json");
+
+/// The item ids a carried loot table can roll: every `"name"` of an item
+/// entry except `minecraft:empty`, plus `minecraft:enchanted_book` when the
+/// table holds a book entry with an enchant modifier (the enchant turns the
+/// book into an enchanted book at roll time). Mirrors the harness's
+/// `var/migration/mns-gate/unite.py`, which walks the same entries
+/// recursively; the carried vault tables are flat.
+#[must_use]
+pub fn vault_union(table: &str) -> Vec<String> {
+    let mut items: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
+    for line in table.lines() {
+        let Some((_, rest)) = line.split_once("\"name\": \"") else {
+            continue;
+        };
+        let Some(end) = rest.find('"') else {
+            continue;
+        };
+        let name = &rest[..end];
+        if name != "minecraft:empty" {
+            items.insert(name);
+        }
+    }
+    let book = items.contains("minecraft:book");
+    let mut union: Vec<String> = items.into_iter().map(str::to_owned).collect();
+    if book && table.contains("minecraft:enchant_randomly") {
+        union.push("minecraft:enchanted_book".to_owned());
+        union.sort();
+    }
+    union
+}
+
 /// The `/mns status` readout lines.
 #[must_use]
 pub fn status_lines() -> Vec<String> {
@@ -157,6 +196,36 @@ mod tests {
         assert_eq!(scaled_spacing(17), 28);
         // bridge_1: 90 -> 149 (148.5 rounds half up, not to even).
         assert_eq!(scaled_spacing(90), 149);
+    }
+
+    #[test]
+    fn the_ominous_large_vault_table_is_the_fourteen_item_union() {
+        let union = vault_union(LARGE_OMINOUS_VAULT_TABLE);
+        assert_eq!(
+            union,
+            [
+                "minecraft:book",
+                "minecraft:diamond",
+                "minecraft:diamond_axe",
+                "minecraft:diamond_boots",
+                "minecraft:diamond_chestplate",
+                "minecraft:diamond_helmet",
+                "minecraft:enchanted_book",
+                "minecraft:enchanted_golden_apple",
+                "minecraft:gold_block",
+                "minecraft:music_disc_5",
+                "minecraft:music_disc_otherside",
+                "minecraft:netherite_scrap",
+                "minecraft:totem_of_undying",
+                "minecraft:wind_charge",
+            ]
+            .map(str::to_owned)
+        );
+        // The dragon arena's ominous table carries the sword; this one must not.
+        assert!(
+            !union.contains(&String::from("minecraft:netherite_sword")),
+            "{union:?}"
+        );
     }
 
     #[test]

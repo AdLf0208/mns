@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.." || exit 1
 
 export TMPDIR=${TMPDIR:-$PWD/target/tmp}
 mkdir -p "$TMPDIR"
-export HORIZON_SDK_BASE=$PWD/../_shared/sdk/11cd443/channel
+export HORIZON_SDK_BASE=$PWD/../_shared/sdk/7ec3f5b/channel
 
 status=0
 step() {
@@ -38,7 +38,7 @@ else
 fi
 step cp target/horizon-mod/mns.hmod ./mns.hmod
 step cargo horizon-mod check mns.hmod
-step cargo horizon-mod fits mns.hmod --build 11cd4438f756aa5ed1fb90802dfde0cf7a9e38be
+step cargo horizon-mod fits mns.hmod --build 7ec3f5b46c2cd06bff377e8080bffef3e7edff19
 step python3 tools/apply_patches.py --check
 step python3 tools/verify_content.py
 echo "== package"
